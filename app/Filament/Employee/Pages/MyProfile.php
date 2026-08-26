@@ -65,6 +65,14 @@ class MyProfile extends Page implements HasForms
 
         $employee->update($this->form->getState());
 
+        // Notify admins/HR of the self-service profile change (R19).
+        $changes = $employee->getChanges();
+        unset($changes['updated_at']);
+        if (filled($changes)) {
+            $admins = \App\Models\User::role(['admin', 'hr_manager'])->active()->get();
+            \Illuminate\Support\Facades\Notification::send($admins, new \App\Notifications\EmployeeProfileUpdated($employee, $changes));
+        }
+
         Notification::make()->success()->title('Profile updated.')->send();
     }
 }

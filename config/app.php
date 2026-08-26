@@ -43,6 +43,18 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Notifications
+    |--------------------------------------------------------------------------
+    |
+    | When set to true and SMTP is configured, optional email notifications
+    | are sent in addition to in-app notifications (R19).
+    |
+    */
+
+    'notifications_email_enabled' => (bool) env('NOTIFICATIONS_EMAIL_ENABLED', false),
+
+    /*
+    |--------------------------------------------------------------------------
     | Application URL
     |--------------------------------------------------------------------------
     |
