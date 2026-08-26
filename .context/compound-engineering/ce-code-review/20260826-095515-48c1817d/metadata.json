@@ -1,0 +1,8 @@
+{
+  "run_id": "20260826-095515-48c1817d",
+  "branch": "feat/hris-mvp-scaffold",
+  "head_sha": "4d98dadf6a10b7429d65e37f0ca8bfa595036f4c",
+  "verdict": "Ready with fixes",
+  "completed_at": "2026-08-26T10:20:00Z",
+  "applied_fixes_commit": "fix: address code-review findings across security, correctness, maintainability"
+}
