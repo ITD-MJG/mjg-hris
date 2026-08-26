@@ -78,8 +78,8 @@ it('employee can update only self-service fields via the profile form', function
     // Simulate the policy check used by MyProfile::save.
     $policy = new EmployeePolicy;
 
-    expect($policy->canUpdateFields($user, $employee, ['phone', 'email']))->toBeTrue()
-        ->and($policy->canUpdateFields($user, $employee, ['position']))->toBeFalse();
+    expect($policy->updateFields($user, $employee, ['phone', 'email']))->toBeTrue()
+        ->and($policy->updateFields($user, $employee, ['position']))->toBeFalse();
 });
 
 it('the employee directory page renders for an active employee', function () {

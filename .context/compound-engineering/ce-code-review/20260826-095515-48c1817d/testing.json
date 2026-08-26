@@ -1,0 +1,122 @@
+{
+  "reviewer": "testing",
+  "findings": [
+    {
+      "title": "Two-phase import commit() (Livewire confirm) is never exercised; test reimplements the logic inline (false confidence)",
+      "severity": "P1",
+      "file": "tests/Feature/ImportTest.php",
+      "line": 59,
+      "confidence": 75,
+      "autofix_class": "manual",
+      "owner": "review-fixer",
+      "requires_verification": true,
+      "pre_existing": false,
+      "evidence": [
+        "ImportTest 'commit creates records and login accounts with temporary credentials' (line 59) manually loops over preview rows, calls Employee::create/User::create/assignRole directly with 'temp-'.Str::random(8), duplicating the production logic in app/Filament/Admin/Pages/ImportEmployees.php confirm() (line 80).",
+        "No test calls ImportEmployees::confirm() or posts to the /admin/import-employees Livewire route. Production confirm() does audit->log('created','Employee',...) (line 106) and sets is_active based on terminated status (line 95-97); neither of these real code paths is ever executed by any test.",
+        "grep confirms zero tests invoke Livewire/confirm() for import; the commit-phase duplicate-prevention, account provisioning, and audit write are verified only against the hand-rolled reimplementation, not the shipped method."
+      ],
+      "suggested_fix": "Replace the inline reimplementation with a Livewire test: actingAs(admin), call ImportEmployees::preview() with an uploaded temp CSV then call confirm() (or ->post('/admin/import-employees') with a valid file), and assert Employee/User count, the audit log row for each created Employee, terminated rows get is_active=false, and duplicates from preview are excluded at commit."
+    },
+    {
+      "title": "Employee field-level authorization (canUpdateFields) is dead code in production; the self-service boundary tests verify a method the app never calls",
+      "severity": "P2",
+      "file": "app/Policies/EmployeePolicy.php",
+      "line": 53,
+      "confidence": 75,
+      "autofix_class": "gated_auto",
+      "owner": "review-fixer",
+      "requires_verification": true,
+      "pre_existing": false,
+      "evidence": [
+        "grep -rn 'canUpdateFields' app/ returns only the definition in EmployeePolicy.php; it is never invoked in any production code path (EmployeeResource, MyProfile, observers, controllers). MyProfile::save() only calls auth()->user()->can('update', $employee), which is satisfied by ownership, and then Employee::update($this->form->getState()).",
+        "AuthorizationTest (line 62-66) and EmployeeResourceTest (line 81-82) assert canUpdateFields() true/false, giving green coverage of a security gate that production does not enforce.",
+        "Enforcement currently relies solely on the form exposing only EMPLOYEE_EDITABLE_FIELDS; if a future field is added to the form, no policy gate protects it — the test suite will still pass because it tests the policy method in isolation."
+      ],
+      "suggested_fix": "Either wire canUpdateFields() into MyProfile::save()/the resource update flow (gate the proposed changed keys), or, if form composition is the intended control, add a test that submits an out-of-allowlist field (e.g. position) through the real HTTP/Livewire save path and asserts it is rejected. Add an end-to-end test posting to the MyProfile save endpoint as an employee and asserting only editable fields are persisted."
+    },
+    {
+      "title": "Employee self-service boundary (MyProfile::save) not tested through the real HTTP/Livewire chain",
+      "severity": "P2",
+      "file": "tests/Feature/EmployeeResourceTest.php",
+      "line": 76,
+      "confidence": 75,
+      "autofix_class": "manual",
+      "owner": "review-fixer",
+      "requires_verification": true,
+      "pre_existing": false,
+      "evidence": [
+        "EmployeeResourceTest 'employee can update only self-service fields via the profile form' (line 76) only instantiates new EmployeePolicy and asserts canUpdateFields() booleans; it never POSTs to the /employee/my-profile save endpoint or calls MyProfile::save().",
+        "The audit-notification path triggered by a real save (EmployeeProfileUpdated sent to admin/hr) is exercised in AuditLogTest only by manually calling Notification::send(...) rather than through MyProfile::save(), so the production notification wiring in save() is unverified.",
+        "DocumentResourceTest does test the download boundary through the real HTTP route (route('documents.download')) for owner-ok, other-403, and unauthenticated-redirect, demonstrating the pattern the profile save path lacks."
+      ],
+      "suggested_fix": "Add a Livewire/HTTP test acting as an employee that posts a valid self-service field update to the MyProfile save endpoint and asserts the record updates plus Notification::assertSentTo(admin/hr), and a negative case posting an out-of-allowlist field."
+    },
+    {
+      "title": "Document versioning afterSave() (CreateDocument/EditDocument) never tested; only the service layer is covered directly",
+      "severity": "P3",
+      "file": "app/Filament/Admin/Resources/Documents/Pages/CreateDocument.php",
+      "line": 17,
+      "confidence": 50,
+      "autofix_class": "manual",
+      "owner": "review-fixer",
+      "requires_verification": true,
+      "pre_existing": false,
+      "evidence": [
+        "DocumentResourceTest 'creating a document with a file promotes a current version' (line 17) calls app(DocumentVersionService::class)->promote() directly with a hardcoded 'uploads/contract.pdf', bypassing the resource's afterSave() that reads $this->form->getState()['file'] and ['original_filename'].",
+        "The real HTTP POST to /admin/documents/create (FileUpload on 'documents' disk -> storeFileNamesIn('original_filename')) is never exercised, so the form-state unpacking in afterSave() (array vs scalar handling) is untested.",
+        "The edit-path afterSave() that skips promotion when no new file is uploaded (EditDocument.php line 26-31) has no test at all."
+      ],
+      "suggested_fix": "Add an HTTP test that creates a Document through /admin/documents/create with an UploadedFile and asserts a DocumentVersion row + current_version_id, and an edit test asserting re-upload creates a new version while edit-without-file leaves versions unchanged."
+    },
+    {
+      "title": "Search access-scoping is verified only at the service layer, not through the HTTP search endpoint",
+      "severity": "P3",
+      "file": "tests/Feature/SearchTest.php",
+      "line": 62,
+      "confidence": 50,
+      "autofix_class": "manual",
+      "owner": "review-fixer",
+      "requires_verification": true,
+      "pre_existing": false,
+      "evidence": [
+        "SearchTest 'an employee cannot search for another employees confidential document' (line 62) and 'admins see all documents in search' call SearchService::search() directly, verifying the protected accessibleDocuments() scoping at the service boundary.",
+        "The /admin/global-search and /employee/global-search endpoints are only smoke-tested with assertOk(); nothing asserts that the HTTP route actually invokes the scoped service with the acting user, so a future route that calls search(null, $term) or drops the user parameter would not be caught."
+      ],
+      "suggested_fix": "Add an HTTP test posting the search term to the employee global-search endpoint as a non-owner employee and asserting the confidential document is absent from the response payload (not just a 200)."
+    },
+    {
+      "title": "Numerous render smoke tests assert only assertOk() with no content/security assertion",
+      "severity": "P3",
+      "file": "tests/Feature/EmployeeResourceTest.php",
+      "line": 86,
+      "confidence": 50,
+      "autofix_class": "advisory",
+      "owner": "review-fixer",
+      "requires_verification": false,
+      "pre_existing": false,
+      "evidence": [
+        "Multiple tests assert only a 200: '/employee/directory', '/employee/org-chart', '/employee/my-profile', '/admin/employees', '/admin/documents', '/admin/audit-logs', '/admin/users', '/admin/global-search', '/employee/global-search' all use ->assertOk() with no assertion on rendered content.",
+        "These verify the route renders but give no signal about whether correct/authorized data is shown (e.g. terminated employees excluded from directory view, or sensitive columns present/absent per role).",
+        "The employee-panel-cannot-see-admin-documents test (DocumentResourceTest 'the employee panel cannot see document management') is a stronger example that these pages lack."
+      ],
+      "suggested_fix": "For role-sensitive pages (directory, org-chart, documents list), assert the expected model set appears and terminated/other-owner records are absent in the rendered HTML, not just HTTP 200."
+    }
+  ],
+  "residual_risks": [
+    "ImportPreviewService::isDuplicate() uses Employee::all() (loads the entire table into memory) and a levenshtein fuzzy threshold of 10% of name length — no test covers the fuzzy-match boundary, so near-duplicate names may be silently imported or dropped in a way the current fixtures do not exercise.",
+    "The employee self-service field gate depends entirely on form composition; a regression that exposes an identity field in the form would not fail any current test because the policy gate it relies on is never wired into production.",
+    "Role-to-policy binding relies on Spatie role names ('admin'/'hr_manager'/'employee') hardcoded in policies; no test covers a user with an unexpected/extra role combination or the exact role-seeding guarantees beyond RolePermissionSeeder findOrCreate.",
+    "DocumentDownloadController abort(404) for a missing storage file (disk->exists() false) has no test; only the happy download and the 403 ownership path are covered.",
+    "No test exercises the notification mail queue (ShouldQueue) or the actual database notification insertion triggered by a real MyProfile save, only the via() channel logic."
+  ],
+  "testing_gaps": [
+    "Two-phase import commit() / confirm() real code path (account provisioning, audit write, is_active-for-terminated, duplicate exclusion at commit) — only inline reimplementation is tested.",
+    "MyProfile::save() end-to-end via HTTP/Livewire including the EmployeeProfileUpdated notification fan-out to admin/hr.",
+    "canUpdateFields() wired into a production flow (currently dead code) with a negative HTTP test posting an out-of-allowlist field.",
+    "Document create/edit afterSave() through the real HTTP upload route (file promotion, original_filename unpacking, no-file-on-edit skip).",
+    "HTTP search endpoint invoking the access-scoped service with a non-owner employee and asserting confidential docs absent.",
+    "Missing-file 404 path in DocumentDownloadController.",
+    "Directory/org-chart rendered content assertions (terminated excluded, correct columns per role) instead of bare assertOk()."
+  ]
+}

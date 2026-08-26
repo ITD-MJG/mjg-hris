@@ -50,7 +50,7 @@ class EmployeePolicy
      * Field-level gate for a proposed update.
      * $fields is the array of keys the actor is trying to change.
      */
-    public function canUpdateFields(User $user, Employee $employee, array $fields): bool
+    public function updateFields(User $user, Employee $employee, array $fields): bool
     {
         if ($user->hasRole('admin')) {
             return true;
@@ -75,14 +75,6 @@ class EmployeePolicy
      * Only admins may delete/archive records. HR/Manager cannot (R22).
      */
     public function delete(User $user, Employee $employee): bool
-    {
-        return $user->hasRole('admin');
-    }
-
-    /**
-     * Only admins may hard-delete (R2 guarded hard-delete).
-     */
-    public function forceDelete(User $user, Employee $employee): bool
     {
         return $user->hasRole('admin');
     }

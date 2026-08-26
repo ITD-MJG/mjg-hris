@@ -1,0 +1,138 @@
+{
+  "reviewer": "correctness",
+  "findings": [
+    {
+      "title": "ImportPreviewService does not validate that full_name is present/non-empty; a file whose header lacks the full_name column (or maps it to a different key) imports blank-named employee records instead of erroring",
+      "severity": "P2",
+      "file": "app/Services/ImportPreviewService.php",
+      "line": 90,
+      "confidence": 50,
+      "autofix_class": "gated_auto",
+      "owner": "review-fixer",
+      "requires_verification": true,
+      "pre_existing": false,
+      "suggested_fix": "In normalRow() treat a missing/empty full_name as a hard validation error (add to $errors) and, in preview(), verify the header actually contains the required columns (full_name, and email when present) before mapping; return unmappable rows rather than candidates.",
+      "evidence": [
+        "normalRow() at line 90 returns ['full_name' => trim($data['full_name'] ?? '')] with no emptiness check; only 'email' validity and 'employment_status' membership are validated (lines 78-88), so a header row that omits 'full_name' (or names it differently after array_map('strtolower', $sheet[0])) yields rows with empty full_name and has_errors=false.",
+        "confirm() in ImportEmployees.php (lines 86-95) blindly inserts Employee::create(['full_name' => $row['full_name']]) for every non-error row, so a file without the full_name column persists employees with an empty full_name.",
+        "The only row gate upstream is `filter(fn ($r) => filled($r[0] ?? null))` (line 31) which checks column index 0 of the raw sheet — if the real name column is not index 0 this gate misfires and blank-name rows are not filtered out."
+      ]
+    },
+    {
+      "title": "ImportEmployees.confirm is non-atomic with no rollback and no duplicate check against the users table, so a single row whose email collides with an existing User (users.email is UNIQUE) aborts mid-loop with a 500 and leaves a partial import committed",
+      "severity": "P1",
+      "file": "app/Filament/Admin/Pages/ImportEmployees.php",
+      "line": 100,
+      "confidence": 75,
+      "autofix_class": "gated_auto",
+      "owner": "review-fixer",
+      "requires_verification": true,
+      "pre_existing": false,
+      "suggested_fix": "Wrap the entire confirm() loop in DB::transaction() and catch QueryException per-row; also, before User::create, check that the email does not already exist in the users table (or rely on the unique index and catch the violation), so a previewed-but-now-colliding email fails atomically instead of leaving half the batch persisted.",
+      "evidence": [
+        "users.email has a unique index (0001_01_01_000000_create_users_table.php: $table->string('email')->unique())",
+        "ImportPreviewService.isDuplicate() (line 106) only scans Employee::all(); it never checks the users table, so a CSV row whose email belongs to an existing user account is classified as a fresh row and passes preview() (line 39-46).",
+        "confirm() calls User::create(['email' => $row['email']]) at line 100 with no try/catch and no transaction; on duplicate-key violation the whole request throws (500), and employees created earlier in the loop are left committed with no rollback, while $created only counts completed rows."
+      ]
+    },
+    {
+      "title": "Employee archive lifecycle (R23) only handles 'saved' transitions; an admin deleting an Employee record hard-deletes the row (no SoftDeletes) and the linked User stays is_active=true with an 'employee' role, so a deleted employee can still log into the employee panel — no deactivated/observers",
+      "severity": "P1",
+      "file": "app/Observers/EmployeeObserver.php",
+      "line": 19,
+      "confidence": 75,
+      "autofix_class": "gated_auto",
+      "owner": "review-fixer",
+      "requires_verification": true,
+      "pre_existing": false,
+      "suggested_fix": "Add an EmployeeObserver::deleted (and forceDeleted if soft-deletes are added) that deactivates or deletes the linked User, or prevent Employee deletion when a linked user exists; alternatively make employees use SoftDeletes and treat 'deleted' as the terminated lifecycle.",
+      "evidence": [
+        "AppServiceProvider registers only EmployeeObserver and DocumentObserver (lines 26-27); EmployeeObserver.php contains only the saved() method (no deleted handler).",
+        "Employee model has no SoftDeletes trait, so EditEmployee DeleteAction and EmployeesTable DeleteBulkAction hard-delete the row.",
+        "The FK employees.user_id is nullable and nullOnDelete (migration 2026_08_26_022749), so deleting an employee only nulls the link — the users row remains is_active=true with the 'employee' role.",
+        "User::canAccessPanel() (User.php) returns true for any active user on the employee panel, so the orphaned account retains panel access, bypassing the archive/access-deactivation requirement."
+      ]
+    },
+    {
+      "title": "DocumentVersionService.promote writes the version row and then the document head in two separate operations with no transaction; a failure on the second update leaves an orphaned version row whose head is never set",
+      "severity": "P2",
+      "file": "app/Services/DocumentVersionService.php",
+      "line": 20,
+      "confidence": 50,
+      "autofix_class": "gated_auto",
+      "owner": "review-fixer",
+      "requires_verification": true,
+      "pre_existing": false,
+      "suggested_fix": "Wrap the create + document update in DB::transaction(), and verify the file actually exists on the 'documents' disk (Storage::disk('documents')->exists($storagePath)) before recording the version so a no-op/empty upload does not create a version whose download 404s.",
+      "evidence": [
+        "promote() does DocumentVersion::create([...]) at line 20-25, then a separate $document->update(['current_version_id' => $version->id]) at line 27 with no transaction wrapper.",
+        "If the second write throws (DB error, concurrent edit), a version row with a storage_path remains while the document's current_version_id keeps its previous head — silent orphan.",
+        "promote() never checks Storage::disk('documents')->exists($storagePath); combined with the required FileUpload, an empty upload would still create a version row whose download() (DocumentDownloadController line 23-28) 404s."
+      ]
+    },
+    {
+      "title": "SearchService document access filter for employees matches on exact JSON tag membership only (whereJsonContains), so partial-tag searches return nothing even though title/type support partial '%term%' matches — inconsistent metadata search semantics",
+      "severity": "P2",
+      "file": "app/Services/SearchService.php",
+      "line": 59,
+      "confidence": 50,
+      "autofix_class": "manual",
+      "owner": "downstream-resolver",
+      "requires_verification": true,
+      "pre_existing": false,
+      "suggested_fix": "For tag matching, use a scalar/partial semantics or document that tags must be exact-match; consider matching tag membership with a LIKE/FULLTEXT over the JSON (or a tag pivot) so partial tag input behaves like the title search.",
+      "evidence": [
+        "accessibleDocuments() uses whereJsonContains('tags', $term) (line 59) which compiles to JSON_CONTAINS(tags, ?) with the whole term; a partial term (e.g. 'onboard') will not match the member 'onboarding', so document results are inconsistent with the title/type LIKE '%...%' clauses.",
+        "The UI search page passes the raw term; SearchTest only exercises exact tag match (title/type/tags), never a partial tag, so the behavior is not covered by tests."
+      ]
+    },
+    {
+      "title": "AuditService.employmentTimeline reflects only changes where the after payload is non-null; the initial hire (position/department set at creation) is captured by a 'created' log with after=null, so the employee history omits their starting role/department",
+      "severity": "P2",
+      "file": "app/Services/AuditService.php",
+      "line": 59,
+      "confidence": 50,
+      "autofix_class": "manual",
+      "owner": "downstream-resolver",
+      "requires_verification": true,
+      "pre_existing": false,
+      "suggested_fix": "For the R18 employment timeline, also include creation entries (or materialize an initial snapshot) so the timeline is complete; consider handling rows where only 'after' is present (the created payload) and not just 'updated' with a before/after.",
+      "evidence": [
+        "employmentTimeline() filters on whereNotNull('after') (line 59) and then only keeps logs where array_intersect of after keys with [position, department, employment_status, manager_id] is filled.",
+        "The 'created' audit entries written by ImportPreview confirm (line 110 of ImportEmployees.php: $audit->log('created','Employee',$id, null, $row)) and by importEmployeeResource creation have after=null, so they are excluded; the initial department/position of a newly imported/created employee never appears in the employment history."
+      ]
+    },
+    {
+      "title": "EmployeeObserver reassigns reports' manager to $employee->manager_id but never clears the terminated employee's own manager_id or ensures the reassignment is transactional; combined with the non-transactional saved handler, a mid-operation failure leaves reports with an inconsistent manager",
+      "severity": "P2",
+      "file": "app/Observers/EmployeeObserver.php",
+      "line": 30,
+      "confidence": 50,
+      "autofix_class": "manual",
+      "owner": "review-fixer",
+      "requires_verification": true,
+      "pre_existing": false,
+      "suggested_fix": "Wrap the whole saved() lifecycle (user deactivation + report reassignment + audit) in a single transaction, and validate that the target manager_id is not the terminated employee themselves and is still active.",
+      "evidence": [
+        "saved() (line 29-31) reassigns reports to $employee->manager_id with a single update; if the terminated employee is their own manager, or the manager is also being terminated in the same batch, reports can be assigned a terminated/self manager.",
+        "reports()->update() runs inside the observer with no transaction around the user deactivation + report reassignment + audit log, so a mid-sequence exception leaves partially-updated state."
+      ]
+    }
+  ],
+  "residual_risks": [
+    "MyProfile photo FileUpload (app/Filament/Employee/Pages/MyProfile.php line 48-50) and EmployeeForm photo_path (line 28-31) upload to the default 'local' disk, but ImageColumn::make('photo_path') renders from the public disk; without a symlink the employee/admin photo won't display, though this is display-only, not a data bug.",
+    "EmployeeObserver saved audit runs on every saved event; the nested reports()->update() fires saved on each report and produces a separate audit entry for manager reassignment — expected, but if reporting structure is deep this can cascade audit volume.",
+    "employmentTimeline ordering is by created_at desc; rows written within the same second (e.g., terminate then report reassignment) may come back in an unstable order.",
+    "Document version file is stored under directory 'uploads' on the documents disk but no garbage collection or integrity check runs if the version row is ever deleted without the storage file.",
+    "Employee softDelete is not used anywhere, so a 'terminated' employee can still be hard-deleted leaving its audit log history entity_id dangling."
+  ],
+  "testing_gaps": [
+    "No test covers the ImportEmployees.confirm() commit path for an email that already exists in the users table (unique-violation), nor any partial-commit/rollback scenario.",
+    "No test covers the Employee delete lifecycle — deleting an employee leaves the linked user active.",
+    "No test covers promote() failure atomicity (orphaned version row when current_version_id update fails).",
+    "No test covers SearchService with a partial tag term or a JSON tag stored as a scalar.",
+    "No test covers employmentTimeline including the creation (hire) entries or when a relevant field is set to null.",
+    "No test for import preview when the file's header is missing the full_name column (blank-name records).",
+    "No test for photo rendering (public disk) on the employee profile."
+  ]
+}

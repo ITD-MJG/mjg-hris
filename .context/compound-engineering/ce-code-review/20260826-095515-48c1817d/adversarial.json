@@ -1,0 +1,124 @@
+{
+  "reviewer": "adversarial",
+  "findings": [
+    {
+      "title": "Import partial-failure: confirm() commits each row outside a transaction, leaving orphaned employees+users on any mid-loop failure",
+      "file": "app/Filament/Admin/Pages/ImportEmployees.php",
+      "line": 80,
+      "severity": "P1",
+      "confidence": 75,
+      "autofix_class": "manual",
+      "owner": "downstream-resolver",
+      "requires_verification": true,
+      "pre_existing": false,
+      "evidence": [
+        "confirm() iterates collect($this->preview['rows']) and, per row, does Employee::create -> User::create -> assignRole -> employee->update(['user_id'=>...]) -> audit->log. There is no DB::transaction / beginTransaction anywhere in app/ (verified by grep).",
+        "users.email is UNIQUE (0001_01_01_000000_create_users_table.php), but ImportPreviewService::isDuplicate only compares against Employee rows (Employee::all()), NOT against the users table. Construct: an admin manually provisions a user account with email X (no linked employee), then imports a file containing email X. preview() does not flag X (no matching employee), confirm() reaches User::create(email X) and throws a unique-constraint QueryException.",
+        "Because the loop has already committed employees/users for rows 0..k, those rows are persisted with no audit marker and no way to know how far the batch got; the page 500s. The remaining rows (k+1..n) are silently dropped. Result: a partially-applied import (half the file persisted, half lost) with no rollback and no atomicity — exactly the two-phase 'commit' path that should be the atomic boundary.",
+        "A second, worse race: two admins preview the same file, then both hit confirm() concurrently. First admin's confirm inserts users; second admin's User::create collides on users.email mid-loop, compounding the partial commit and duplicating employees (employees has NO unique constraint on email/full_name).",
+        "Suggested fix: wrap the entire foreach in DB::transaction(); catch the exception and report the row index; additionally check users.email uniqueness during preview so the phase-1 summary can surface the collision before commit."
+      ]
+    },
+    {
+      "title": "Terminated-employee access bypass: documents.download route is gated only by 'auth', so a deactivated (terminated) employee with a live session can still download their private documents",
+      "file": "routes/web.php",
+      "line": 12,
+      "severity": "P1",
+      "confidence": 75,
+      "autofix_class": "manual",
+      "owner": "downstream-resolver",
+      "requires_verification": true,
+      "pre_existing": false,
+      "evidence": [
+        "R2/R23 intent (EmployeeObserver + tests) is that terminating an employee deactivates their login immediately (User.is_active=false), which blocks all panel access via User::canAccessPanel() (returns false when !is_active).",
+        "But DocumentDownloadController::__invoke only runs under the 'auth' middleware (routes/web.php:12) and its own DocumentPolicy::view. The 'auth' middleware checks Auth::check(), which stays true for a terminated-but-still-session-authenticated user — terminating does NOT log out existing sessions and does NOT invalidate the session guard.",
+        "DocumentPolicy::view for that user returns true because the employee owns the document (isOwner) and the policy never consults is_active / canAccessPanel. So a terminated employee, before their session lapses, can call GET /documents/{version}/download and receive the private file bytes — the exact document the deactivation was meant to revoke.",
+        "This is outside the Filament panel (which would reject via canAccessPanel), so it is a genuine session/panel-access bypass on the only plain-web content route. Suggested fix: enforce the panel access predicate on the route (e.g., check auth()->user()->canAccessPanel(Filament::getPanel('admin'...)) or add an is_active guard) in addition to the policy."
+      ]
+    },
+    {
+      "title": "Permission/role cache staleness: no forgetCachedPermissions() after role assignment, so a newly-promoted hr_manager cannot reach the admin panel for up to 24h",
+      "file": "config/permission.php",
+      "line": 0,
+      "severity": "P2",
+      "confidence": 75,
+      "autofix_class": "manual",
+      "owner": "downstream-resolver",
+      "requires_verification": true,
+      "pre_existing": false,
+      "evidence": [
+        "Spatie's config/permission.php cache block (default expiration_time 24 hours) caches roles/permissions. User::canAccessPanel('admin') and every policy relies on hasRole/hasAnyRole, which resolve through the cached PermissionRegistrar.",
+        "assignRole()/syncRoles() mutate the model_has_roles pivot — Spatie auto-flushes the cache on Role/Permission model save/delete, but pivot role assignment does not reliably flush the cached role lookup in all versions; the app also never calls PermissionRegistrar::forgetCachedPermissions() (grep over app/ returns nothing — only tests call it).",
+        "Construct: admin edits a user, assigns role hr_manager (UserResource/UserForm). User's User::canAccessPanel(adminPanel) consults cached roles and may still return false until cache expiry, so the promotion appears to fail silently — an HR-manager who legitimately should access the admin panel is locked out for up to a day, or conversely a demoted admin keeps admin access after role removal until expiry.",
+        "Suggested fix: after any role change in UserResource, call app(PermissionRegistrar::class)->forgetCachedPermissions(), and/or lower config/permission.php cache expiration."
+      ]
+    },
+    {
+      "title": "Document head-pointer inconsistency: promote() writes version and current_version_id in two non-atomic steps and current_version_id has no FK",
+      "file": "app/Services/DocumentVersionService.php",
+      "line": 19,
+      "severity": "P2",
+      "confidence": 50,
+      "autofix_class": "manual",
+      "owner": "downstream-resolver",
+      "requires_verification": false,
+      "pre_existing": false,
+      "evidence": [
+        "promote() does DocumentVersion::create(...) then $document->update(['current_version_id' => $version->id]) as two separate statements with no transaction. Between them, the version row is committed but the document's head pointer is stale.",
+        "Two concurrent uploads to the same document (two HR sessions / double submit on EditDocument::afterSave) each create a version row then each update the document row. With last-write-wins the head pointer can end up referencing the EARLIER-created version even though the later upload succeeded, and a version row can be committed that never becomes current if its update loses the race.",
+        "If the document->update throws (lock contention) the just-created version row persists as an orphaned historical version with no head pointer and no audit — the head-pointer and the versions collection disagree.",
+        "Additionally documents.current_version_id (2026_08_26_022750) is declared as foreignId('current_version_id') WITHOUT ->constrained(), so there is no DB-level guarantee the head pointer refers to an existing version row; the pointer can dangle with no integrity check.",
+        "Suggested fix: wrap create+update in a DB::transaction() and add ->constrained()->nullOnDelete() to current_version_id, or derive 'current' via a version ordering column instead of a mutable pointer."
+      ]
+    },
+    {
+      "title": "Terminated-manager reassignment race: reports reassigned to $employee->manager_id without validating the target is active, allowing reports to be orphaned under a terminated/self manager",
+      "file": "app/Observers/EmployeeObserver.php",
+      "line": 31,
+      "severity": "P2",
+      "confidence": 50,
+      "autofix_class": "advisory",
+      "owner": "human",
+      "requires_verification": false,
+      "pre_existing": false,
+      "evidence": [
+        "EmployeeObserver::saved() on termination does $employee->reports()->update(['manager_id' => $employee->manager_id]). This reassigns every direct report to the terminated manager's own manager.",
+        "The reassignment target ($employee->manager_id) is captured from the save and is never re-validated as active at reassignment time. Construct: two HR sessions concurrently terminate manager A (whose reports should go to B) and manager B (whose reports should go to A). Depending on interleaving, A's reports land on B after B is already terminated, or vice-versa; the reports then point at a terminated manager and vanish from Directory and OrgChart (both use the active() scope) — a data-visibility loss with no reassignment.",
+        "Edge construct via the admin form: EmployeeForm lets a manager be their own manager (Select relationship is unconstrained). If A.manager_id === A and A is terminated, reports are reassigned to A (terminated) and all become invisible. No guard exists for the target being the employee themselves or non-active.",
+        "Suggested fix: resolve the reassignment target inside the same transaction as the status change, exclude the employee themself, and assert the target is active (or fall back to null) before updating reports."
+      ]
+    },
+    {
+      "title": "Import duplicate-prevention silently drops distinct employees: fuzzy levenshtein threshold merges legitimate distinct names into 'duplicates'",
+      "file": "app/Services/ImportPreviewService.php",
+      "line": 121,
+      "severity": "P2",
+      "confidence": 50,
+      "autofix_class": "advisory",
+      "owner": "human",
+      "requires_verification": false,
+      "pre_existing": false,
+      "evidence": [
+        "isDuplicate() flags any existing employee whose normalized name has levenshtein distance <= max(1, 10% of length) to the candidate. For short names this is aggressive: 'Ana Smith' vs 'Ann Smith' (distance 1, threshold 1) collapses two distinct people.",
+        "The matched row is pushed into $preview['duplicates'] and excluded from $rows, so confirm() never imports it — the employee is silently dropped from the batch with only a passive list entry in the blade template ('Excluded probable duplicates'). No admin action can promote it back into the batch.",
+        "Boundary-walking / repetition abuse: a 1000-row file with several near-duplicate names will silently drop those records, and the 'Import N record(s)' success count masks the loss. This is emergent misbehavior from normal import use, not a validation error.",
+        "Suggested fix: require BOTH email mismatch AND exact/fuzzy name collision before classifying as duplicate (only fuzzy-match when the email is absent), and expose a promote-back control for false-positive duplicates."
+      ]
+    }
+  ],
+  "residual_risks": [
+    "Import confirm() is not idempotent: re-submitting confirm after a failure or double-click creates duplicate employee rows (employees table has no unique constraint), compounding the partial-commit risk in finding 1.",
+    "EmployeeObserver.saved() fires on every save including the internal employee->update(['user_id'=>...]) inside confirm(), producing a synthetic 'updated' audit entry during import in addition to the explicit 'created' log — minor audit-log noise and potentially misleading timeline entries.",
+    "The admin edit EmployeeResource uses a plain EditRecord with DeleteAction and does not itself enforce canUpdateFields field-scoping; field-level authorization depends on the form schema not exposing forbidden fields, so any future addition of a field to the form without a policy update would widen the editable surface for hr_manager.",
+    "DocumentPolicy::viewAny and EmployeePolicy::viewAny return true for all authenticated users; combined with GlobalSearch results not being paginated past limit(25), an employee's search only surfaces documents they own, but the employees facet of search returns all active employee records (name/position/department/email) to every employee — email is exposed to the whole workforce via directory and search.",
+    "Employee self-uploaded photo_path is stored on the public 'public' disk (Storage::disk('public')->url in directory.blade) while private documents live on 'documents'; the photo is publicly linkable without auth (no policy on the public storage symlink)."
+  ],
+  "testing_gaps": [
+    "No test covers a mid-import failure (duplicate users.email, DB exception mid-loop) to assert rollback or partial-commit behavior — the atomicity property is entirely untested.",
+    "No test exercises the terminated-user download path (a deactivated employee with a live session hitting documents.download); the existing tests only cover active users.",
+    "No test simulates concurrent version promotion (two uploads racing) or verifies current_version_id points at the expected latest version under concurrency.",
+    "No test asserts the permission cache is flushed after role assignment; tests call forgetCachedPermissions() manually, masking the production staleness.",
+    "No test covers concurrent termination of two managers to verify reports reassignment correctness.",
+    "No test covers the fuzzy-duplicate false positive (e.g., two distinct similarly-named employees being collapsed)."
+  ]
+}

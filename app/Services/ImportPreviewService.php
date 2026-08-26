@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Imports\EmployeesImport;
 use App\Models\Employee;
+use App\Models\User;
 use Maatwebsite\Excel\Facades\Excel;
 
 class ImportPreviewService
@@ -27,6 +28,12 @@ class ImportPreviewService
         }
 
         $header = array_map('strtolower', $sheet[0] ?? []);
+
+        // The file must declare a name column.
+        if (! in_array('full_name', $header, true) && ! in_array('name', $header, true)) {
+            return ['rows' => collect(), 'duplicates' => collect(), 'unmappable' => collect(), 'errors' => ['The file is missing a required name column (full_name or name).']];
+        }
+
         $dataRows = collect(array_slice($sheet, 1))
             ->filter(fn ($r) => filled($r[0] ?? null))
             ->values();
@@ -76,6 +83,12 @@ class ImportPreviewService
 
         $errors = [];
 
+        // full_name (or name) is required; a missing value is a hard error.
+        $name = trim((string) ($data['full_name'] ?? ($data['name'] ?? '')));
+        if ($name === '') {
+            $errors[] = 'Missing required full name.';
+        }
+
         $email = is_string($data['email'] ?? null) ? trim($data['email']) : null;
         if ($email && ! filter_var($email, FILTER_VALIDATE_EMAIL)) {
             $errors[] = "Invalid email '{$email}'";
@@ -87,7 +100,7 @@ class ImportPreviewService
         }
 
         return [
-            'full_name' => trim($data['full_name'] ?? ''),
+            'full_name' => $name,
             'email' => $email,
             'phone' => $data['phone'] ?? null,
             'department' => $data['department'] ?? null,
@@ -100,28 +113,43 @@ class ImportPreviewService
     }
 
     /**
-     * Fuzzy-match a candidate row against existing employees to prevent
-     * duplicate imports (R16).
+     * Fuzzy-match a candidate row against existing employees and login
+     * accounts to prevent duplicate imports (R16).
      */
     protected function isDuplicate(array $candidate): bool
     {
         $existing = Employee::all();
 
         if ($candidate['email']) {
+            // Strong signal: the email already belongs to an employee or an
+            // existing login account (users.email is UNIQUE).
             $byEmail = $existing->first(fn ($e) => strtolower((string) $e->email) === strtolower($candidate['email']));
             if ($byEmail) {
+                return true;
+            }
+
+            if (User::whereRaw('lower(email) = ?', [strtolower($candidate['email'])])->exists()) {
                 return true;
             }
         }
 
         $normalized = strtolower(preg_replace('/\s+/', '', $candidate['full_name']));
 
-        return $existing->contains(function ($e) use ($normalized) {
-            $eName = strtolower(preg_replace('/\s+/', '', (string) $e->full_name));
+        // Exact normalized-name match always flags a duplicate.
+        if ($existing->contains(fn ($e) => strtolower(preg_replace('/\s+/', '', (string) $e->full_name)) === $normalized)) {
+            return true;
+        }
 
-            // Exact normalized-name match or high-similarity fuzzy match.
-            return $eName === $normalized
-                || (function_exists('levenshtein') && levenshtein($eName, $normalized) <= max(1, (int) (strlen($normalized) * 0.1)));
-        });
+        // Fuzzy match only when the candidate has no email, so similarly-
+        // spelled distinct people are not silently collapsed (adversarial).
+        if (! $candidate['email']) {
+            return $existing->contains(function ($e) use ($normalized) {
+                $eName = strtolower(preg_replace('/\s+/', '', (string) $e->full_name));
+
+                return function_exists('levenshtein') && levenshtein($eName, $normalized) <= max(1, (int) (strlen($normalized) * 0.1));
+            });
+        }
+
+        return false;
     }
 }

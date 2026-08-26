@@ -46,7 +46,10 @@ class EmployeeForm
                     ->default(Employee::STATUS_ACTIVE)
                     ->required(),
                 Select::make('user_id')
-                    ->relationship('user', 'name'),
+                    ->relationship('user', 'name')
+                    ->label('Linked login account')
+                    ->helperText('Admin-only: links this employee to their login account.')
+                    ->visible(fn () => auth()->user()?->hasRole('admin')),
             ]);
     }
 }

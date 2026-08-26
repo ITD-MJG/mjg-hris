@@ -4,7 +4,6 @@ namespace App\Models;
 
 use Database\Factories\EmployeeFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
-use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -71,13 +70,5 @@ class Employee extends Model
     public function scopeActive($query)
     {
         return $query->where('employment_status', '!=', self::STATUS_TERMINATED);
-    }
-
-    /**
-     * Human-readable employment status label.
-     */
-    public function statusLabel(): Attribute
-    {
-        return Attribute::get(fn () => ucfirst(str_replace('-', ' ', $this->employment_status)));
     }
 }

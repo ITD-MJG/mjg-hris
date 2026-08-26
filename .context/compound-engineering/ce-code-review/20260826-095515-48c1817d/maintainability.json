@@ -1,0 +1,162 @@
+{
+  "reviewer": "maintainability",
+  "findings": [
+    {
+      "title": "Dead code: AuditService::logModelUpdate() is never called; observer reimplements its logic",
+      "severity": "P2",
+      "file": "app/Services/AuditService.php",
+      "line": 37,
+      "confidence": 100,
+      "autofix_class": "gated_auto",
+      "owner": "review-fixer",
+      "requires_verification": false,
+      "pre_existing": false,
+      "suggested_fix": "Delete logModelUpdate(), or better: have EmployeeObserver::auditEmployeeChange() call it instead of hand-building the before/after diff. The observer's loop (getChanges/getOriginal) is a byte-for-byte reimplementation of this method, so the abstraction is dead while its intended consumer reimplements it.",
+      "evidence": [
+        "grep for 'logModelUpdate' across app/ and tests/ returns only the definition in AuditService.php:37 — no callers.",
+        "EmployeeObserver::auditEmployeeChange() (app/Observers/EmployeeObserver.php:48-62) reimplements the same getChanges()/getOriginal() before/after loop inline, duplicating the service method it never calls."
+      ]
+    },
+    {
+      "title": "Dead code: Employee::statusLabel() accessor has no consumers",
+      "severity": "P2",
+      "file": "app/Models/Employee.php",
+      "line": 79,
+      "confidence": 100,
+      "autofix_class": "safe_auto",
+      "owner": "review-fixer",
+      "requires_verification": false,
+      "pre_existing": false,
+      "suggested_fix": "Delete the statusLabel() attribute. The EmployeesTable column already formats the status inline via formatStateUsing(fn ($state) => ucfirst(str_replace('-', ' ', $state))) (EmployeesTable.php:49), so this accessor is dead.",
+      "evidence": [
+        "grep for 'statusLabel' across app/, resources/, tests/ returns only the definition in Employee.php:79.",
+        "The only status-label formatting in the codebase is inlined in app/Filament/Admin/Resources/Employees/Tables/EmployeesTable.php:49."
+      ]
+    },
+    {
+      "title": "Dead code: EmployeePolicy::forceDelete() is unreachable — Employee model has no SoftDeletes",
+      "severity": "P2",
+      "file": "app/Policies/EmployeePolicy.php",
+      "line": 85,
+      "confidence": 75,
+      "autofix_class": "safe_auto",
+      "owner": "review-fixer",
+      "requires_verification": false,
+      "pre_existing": false,
+      "suggested_fix": "Remove forceDelete(). Eloquent only invokes forceDelete() policy methods when the model uses the SoftDeletes trait; Employee does not, so this branch is unreachable. The R2 'guarded hard-delete' it documents is not actually implemented anywhere.",
+      "evidence": [
+        "grep for 'SoftDeletes' in app/Models returns nothing — Employee.php has no SoftDeletes trait.",
+        "grep for 'forceDelete' in app/ and tests/ returns only the policy definition at EmployeePolicy.php:85; no call sites exist."
+      ]
+    },
+    {
+      "title": "Dead code: EmployeePolicy::canUpdateFields() has no production caller — field-level gate is bypassed",
+      "severity": "P2",
+      "file": "app/Policies/EmployeePolicy.php",
+      "line": 53,
+      "confidence": 75,
+      "autofix_class": "gated_auto",
+      "owner": "downstream-resolver",
+      "requires_verification": true,
+      "pre_existing": false,
+      "suggested_fix": "Either wire canUpdateFields() into the actual write path (MyProfile::save() and the Filament resources currently only call can('update'), which is coarse-grained), or delete it. As written, the elaborate field-level authorization the policy documents is dead in production — MyProfile.php:42 calls only auth()->user()->can('update', $employee), and the form's field set is the only real guard.",
+      "evidence": [
+        "grep for 'canUpdateFields' in app/ (excluding the policy definition) returns no call sites; only tests/Feature/*.php invoke it directly.",
+        "app/Filament/Employee/Pages/MyProfile.php:42 gates the save with only ->can('update', $employee), never calling canUpdateFields()."
+      ]
+    },
+    {
+      "title": "Dead feature code: AuditService::employmentTimeline() has no production UI or consumer",
+      "severity": "P3",
+      "file": "app/Services/AuditService.php",
+      "line": 54,
+      "confidence": 50,
+      "autofix_class": "advisory",
+      "owner": "downstream-resolver",
+      "requires_verification": true,
+      "pre_existing": false,
+      "suggested_fix": "The R18 'employment timeline' feature is implemented as a service method but never surfaced anywhere (no page, widget, or relation manager). Either build the UI that consumes employmentTimeline(), or drop it — as shipped it is untested-in-production dead weight that only proves out in the test suite.",
+      "evidence": [
+        "grep for 'employmentTimeline' across app/ and resources/ returns only the definition (AuditService.php:54); the only callers are tests/Feature/AuditLogTest.php.",
+        "No Filament page, widget, or relation manager references employmentTimeline or a timeline."
+      ]
+    },
+    {
+      "title": "Dead property: public $data form-binding property is declared but never used in MyProfile and ImportEmployees",
+      "severity": "P3",
+      "file": "app/Filament/Employee/Pages/MyProfile.php",
+      "line": 27,
+      "confidence": 75,
+      "autofix_class": "safe_auto",
+      "owner": "review-fixer",
+      "requires_verification": false,
+      "pre_existing": false,
+      "suggested_fix": "Remove `public ?array $data = []` from both MyProfile.php:27 and ImportEmployees.php:30. Neither page reads or writes $data; the form is filled via ->form->fill()/getState() and mount() doesn't use the property. These are leftover boilerplate from a template.",
+      "evidence": [
+        "grep for '\\$this->data' / '\\$data' in MyProfile.php and ImportEmployees.php shows only the declaration line; never read or assigned.",
+        "mount() uses $this->form->fill(...) directly and does not reference $data."
+      ]
+    },
+    {
+      "title": "Vestigial dead configuration: EmployeesImport declares batch-insert/chunk interfaces that toArray() never uses",
+      "severity": "P3",
+      "file": "app/Imports/EmployeesImport.php",
+      "line": 10,
+      "confidence": 75,
+      "autofix_class": "safe_auto",
+      "owner": "review-fixer",
+      "requires_verification": false,
+      "pre_existing": false,
+      "suggested_fix": "Remove WithBatchInserts and WithChunkReading (and the chunkSize()/batchSize() methods). The import is only consumed via Excel::toArray(new EmployeesImport, $path) in ImportPreviewService.php:22, which does a to-array read; batch/chunk insert interfaces are only honored by the ToModel write path, which this code never uses. The class is effectively an empty marker.",
+      "evidence": [
+        "grep for 'Excel::' in app/ shows the only use is Excel::toArray() at ImportPreviewService.php:22; no ToModel/import-insert path exists.",
+        "EmployeesImport implements WithBatchInserts/WithChunkReading but defines no model(), ToModel, or import() — the interfaces do nothing under toArray()."
+      ]
+    },
+    {
+      "title": "Coupling bug: EmployeeObserver 'saved' hook logs creates as 'updated' and double-audits import-created employees",
+      "severity": "P1",
+      "file": "app/Observers/EmployeeObserver.php",
+      "line": 19,
+      "confidence": 75,
+      "autofix_class": "gated_auto",
+      "owner": "review-fixer",
+      "requires_verification": true,
+      "pre_existing": false,
+      "suggested_fix": "Split the audit out of the 'saved' hook into a dedicated 'updated' hook so it only fires on genuine updates, OR guard auditEmployeeChange() against the creating case (e.g. skip when $employee->wasRecentlyCreated). Current behavior: (1) a brand-new employee created via the Filament CreateEmployee resource is audited as action 'updated' (mislabeled); (2) an import-created employee (ImportEmployees::confirm) gets BOTH an explicit 'created' audit entry (ImportEmployees.php:110) and an 'updated' entry from the observer — a duplicate record with contradictory action labels. This corrupts the audit log's meaning and any timeline built from it.",
+      "evidence": [
+        "Employee::observe(EmployeeObserver::class) in AppServiceProvider.php:26 registers the observer's saved() hook, which fires on both create and update; on a fresh create wasChanged() is true and getChanges() is non-empty, so auditEmployeeChange() logs an 'updated' entry.",
+        "ImportEmployees::confirm() (ImportEmployees.php:110) additionally calls $audit->log('created', ...) per row, producing two audit rows for the same employee on import.",
+        "DocumentObserver cleanly separates created()/deleted() hooks (DocumentObserver.php:15,33), demonstrating the intended pattern that EmployeeObserver violates."
+      ]
+    },
+    {
+      "title": "Duplication + thin-service boundary: the file-array unwrapping in CreateDocument/EditDocument afterSave() is copy-pasted and could live in the service",
+      "severity": "P3",
+      "file": "app/Filament/Admin/Resources/Documents/Pages/CreateDocument.php",
+      "line": 13,
+      "confidence": 50,
+      "autofix_class": "gated_auto",
+      "owner": "review-fixer",
+      "requires_verification": false,
+      "pre_existing": false,
+      "suggested_fix": "The identical unwrap logic (is_array($file) ? $file[0], is_array($originalNames) ? $originalNames[0]) is duplicated verbatim in CreateDocument.php:13-27 and EditDocument.php:25-43. Move the unwrapping into DocumentVersionService::promote() (accept the raw form array) or extract a shared private helper / trait so the two afterSave() bodies collapse to a single promote() call. The service is otherwise justified (two callers + tests), so keep it — just stop duplicating the array gymnastics at each call site.",
+      "evidence": [
+        "CreateDocument.php afterSave() body lines 16-25 and EditDocument.php afterSave() body lines 30-40 are semantically identical except EditDocument adds the 'if (! filled($file)) return;' guard.",
+        "Both pages call app(DocumentVersionService::class)->promote($this->getRecord(), $file, $originalName) with the same pre-processed $file/$originalName."
+      ]
+    }
+  ],
+  "residual_risks": [
+    "AuditService is a plain class resolved via app() in observers, pages, and tests — no interface; if a second audit backend (DB vs log vs queue) is ever needed this will need an interface, but the single implementation does not yet justify one.",
+    "SearchService::search() returns a plain array keyed 'employees'/'documents' that two near-identical GlobalSearch pages (Admin + Employee) each bind; the two page classes differ only by namespace and share a single blade view, which is acceptable but means panel-access differences are not enforced at the page layer.",
+    "Employee::scopeActive and User::scopeActive share the same method name across models; not a defect but a future trap if a cross-model scope is ever introduced.",
+    "EmployeeProfileUpdated notification's $changes array is passed by reference of getChanges() semantics — the notification stores a snapshot; if the underlying employee later mutates, the audit-adjacent data could drift. Low risk, noted."
+  ],
+  "testing_gaps": [
+    "No test asserts that EmployeeObserver does NOT emit an 'updated' audit row on create — the double/mislabeled audit (P1 finding) is entirely uncovered; AuditLogTest only checks the update case.",
+    "No test covers canUpdateFields() being enforced on an actual HTTP write (MyProfile save), only direct policy invocation — the production bypass is unverified.",
+    "No test exercises the employmentTimeline() R18 feature end-to-end through a UI, so the dead-feature risk is invisible to the suite.",
+    "No test asserts the batch/chunk import interfaces are inert, so their removal could regress silently."
+  ]
+}

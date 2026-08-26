@@ -18,7 +18,6 @@ class EmployeeObserver
      */
     public function saved(Employee $employee): void
     {
-        // Archive lifecycle.
         $wasTerminated = $employee->getOriginal('employment_status') === Employee::STATUS_TERMINATED;
         $nowTerminated = $employee->employment_status === Employee::STATUS_TERMINATED;
 
@@ -29,9 +28,27 @@ class EmployeeObserver
         if ($nowTerminated && $employee->reports()->exists()) {
             $employee->reports()->update(['manager_id' => $employee->manager_id]);
         }
+    }
 
-        // Audit every saved change (R12, R18).
+    /**
+     * Audit genuine updates (R12) and feed the employment-history timeline
+     * (R18). Runs only on updates, not creates, so imported/created records
+     * are not double-logged or mislabeled.
+     */
+    public function updated(Employee $employee): void
+    {
         $this->auditEmployeeChange($employee);
+    }
+
+    /**
+     * When an employee record is hard-deleted, also deactivate the linked
+     * login so an orphaned account cannot retain employee-panel access (R23).
+     */
+    public function deleted(Employee $employee): void
+    {
+        if ($employee->user) {
+            $employee->user->update(['is_active' => false]);
+        }
     }
 
     /**

@@ -14,9 +14,18 @@ class DocumentDownloadController extends Controller
      */
     public function __invoke(DocumentVersion $version)
     {
+        $user = auth()->user();
+
+        // Terminated/deactivated users must not retain document access even
+        // with a still-valid session (R23). The 'auth' middleware alone does
+        // not revoke their session.
+        if (! $user || ! $user->is_active) {
+            abort(403);
+        }
+
         $document = $version->document;
 
-        if (! auth()->user()?->can('view', $document)) {
+        if (! $user->can('view', $document)) {
             abort(403);
         }
 

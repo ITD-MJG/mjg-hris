@@ -1,0 +1,94 @@
+{
+  "reviewer": "security",
+  "findings": [
+    {
+      "id": "SEC-1",
+      "title": "EmployeePolicy::canUpdateFields is dead code — HR 'user_id' account-linkage guard never enforced; HR can reassign employee accounts via admin form",
+      "severity": "P1",
+      "file": "app/Policies/EmployeePolicy.php",
+      "line": 53,
+      "confidence": 75,
+      "autofix_class": "manual",
+      "owner": "downstream-resolver",
+      "requires_verification": true,
+      "pre_existing": false,
+      "suggested_fix": "Wire canUpdateFields() into the actual write path. MyProfile::save only calls can('update', $employee) and then $employee->update($this->form->getState()) with no field allowlist check (app/Filament/Employee/Pages/MyProfile.php:64-68). HR users can reach the admin EmployeeResource edit form (EmployeeResource has no canAccess/authorize override, EmployeePolicy::update returns true for hr_manager, and canAccessPanel('admin') admits hr_manager), and that form exposes a 'user_id' Select (app/Filament/Admin/Resources/Employees/Schemas/EmployeeForm.php:48). Because canUpdateFields() — which is the ONLY place that blocks 'user_id' for HR — is never called anywhere, HR can relink an employee's login account to an arbitrary user, bypassing the documented privilege separation. Enforce the field allowlist (e.g. a Filament mutateFormDataBeforeSave / beforeSave hook or an authorize check in EditRecord that calls canUpdateFields) so HR cannot write user_id, and so the employee self-service path is restricted to EMPLOYEE_EDITABLE_FIELDS at the authorization layer, not merely by which form widgets happen to be rendered.",
+      "evidence": [
+        "grep 'canUpdateFields' across app/ and tests/ returns hits ONLY in EmployeePolicy.php itself (definition + docblocks) and in unit tests that call the policy directly — no controller, page, or resource ever invokes it, so its HR/employee field restrictions are inert.",
+        "app/Policies/EmployeePolicy.php:46 update() returns true for hr_manager via hasAnyRole(['admin','hr_manager']), so Filament's edit authorization passes for HR.",
+        "app/Models/User.php:34 canAccessPanel('admin') returns hasAnyRole(['admin','hr_manager']) — HR is admitted to the admin panel.",
+        "app/Filament/Admin/Resources/Employees/Schemas/EmployeeForm.php:48 exposes Select::make('user_id')->relationship('user','name') on the edit form HR can reach.",
+        "app/Filament/Employee/Pages/MyProfile.php:64-68 calls only can('update', ...) then update($this->form->getState()) with no field allowlist gate."
+      ]
+    },
+    {
+      "id": "SEC-2",
+      "title": "Terminated/deactivated users keep working download sessions — /documents/{version}/download is behind only 'auth', never checks is_active, and no logout is issued",
+      "severity": "P2",
+      "file": "app/Http/Controllers/DocumentDownloadController.php",
+      "line": 19,
+      "confidence": 75,
+      "autofix_class": "manual",
+      "owner": "downstream-resolver",
+      "requires_verification": true,
+      "pre_existing": false,
+      "suggested_fix": "The controller authorizes via auth()->user()->can('view', $document) only. DocumentPolicy::view does not consult is_active, and the download route (routes/web.php:9) applies only the 'auth' middleware — it bypasses Filament's panel-gating that otherwise rejects deactivated users. When an employee is terminated, EmployeeObserver::saved sets user.is_active=false (app/Observers/EmployeeObserver.php:26) but issues no session logout, so a terminated employee holding a valid session cookie can continue to call the download endpoint and exfiltrate their own documents (and, absent a check, any document policy would otherwise grant). Re-check is_active in the controller (abort 403 if ! auth()->user()->is_active) and/or rotate the session/logout on deactivation.",
+      "evidence": [
+        "routes/web.php:9-10 — Route::get('/documents/{version}/download', DocumentDownloadController::class)->middleware('auth') — only auth, no is_active or panel gate.",
+        "app/Http/Controllers/DocumentDownloadController.php:19 — auth() user()->can('view', ...) only; DocumentPolicy::view (app/Policies/DocumentPolicy.php:22) and isOwner never reference is_active.",
+        "app/Observers/EmployeeObserver.php:22-27 — termination flips is_active to false but issues no session invalidation / logout.",
+        "grep for logout/invalidate/forget across app/ returns no deactivation-time session revocation."
+      ]
+    },
+    {
+      "id": "SEC-3",
+      "title": "Import temp credentials are generated, discarded, and never delivered — imported login accounts are unusable and not forced to rotate",
+      "severity": "P2",
+      "file": "app/Filament/Admin/Pages/ImportEmployees.php",
+      "line": 99,
+      "confidence": 60,
+      "autofix_class": "manual",
+      "owner": "downstream-resolver",
+      "requires_verification": false,
+      "pre_existing": false,
+      "suggested_fix": "ImportEmployees::confirm() generates $tempPassword = Str::random(12) (line 99), hashes it into the User, then never persists, prints, emails, or otherwise communicates it to the new hire — and there is no first-login forced-password-change flow. Email notifications are off by default (config/app.php notifications_email_enabled=false) and no mail/notification is sent to the imported user anyway. Result: every imported account is locked out of a credential nobody can retrieve, and there is no forced rotation. Either deliver the temp credential out-of-band (email/notification) with a must-change-flag on first login, or import accounts deactivated (is_active=false) and generate/reset the credential via an existing self-service flow. Do not echo the temp password into Blade.",
+      "evidence": [
+        "app/Filament/Admin/Pages/ImportEmployees.php:99-107 — Str::random(12) assigned to local $tempPassword, written only into User::create, then loop continues; never stored, mailed, or shown.",
+        "app/Filament/Admin/Pages/ImportEmployees.php:97 comment claims 'temporary credential (R15)' but no delivery mechanism exists.",
+        "config/app.php: not 'notifications_email_enabled' defaults false; no User policy route delivers a welcome/credential.",
+        "No 'must_change_password' / password-reset flag exists in users schema (migrations) to force first-login rotation."
+      ]
+    },
+    {
+      "id": "SEC-4",
+      "title": "HR can bypass the account-management boundary indirectly via the employee form's user_id select (mass-assignment/re-link) — same root cause as SEC-1, call out for the admin form surface",
+      "severity": "P2",
+      "file": "app/Filament/Admin/Resources/Employees/Schemas/EmployeeForm.php",
+      "line": 48,
+      "confidence": 75,
+      "autofix_class": "manual",
+      "owner": "downstream-resolver",
+      "requires_verification": true,
+      "pre_existing": false,
+      "suggested_fix": "While UserResource::canAccess() correctly gates the User accounts page to admin-only (app/Filament/Admin/Resources/Users/UserResource.php:30), the Employee edit form still exposes the user_id relationship select to HR. This lets HR reassign employee-account linkage and is the concrete attack surface for the SEC-1 dead-code guard. Hide/disable the user_id field when the actor is not an admin (visible(fn (User $user) => auth()->user()->hasRole('admin')) or via schema-visible callback), and enforce canUpdateFields on write.",
+      "evidence": [
+        "app/Filament/Admin/Resources/Users/UserResource.php:30-32 — admin-only gating is correctly enforced at the resource level for User management.",
+        "app/Filament/Admin/Resources/Employees/Schemas/EmployeeForm.php:48 — user_id relationship select is present and not gated by role.",
+        "HR passes canAccessPanel('admin') and EmployeePolicy::update, so the admin panel and this form are reachable by HR."
+      ]
+    }
+  ],
+  "residual_risks": [
+    "Directory and OrgChart (EmployeePanel Pages) expose full_name/position/department/email of all active employees to any authenticated active user. This is intended per R5 (directory is public to logged-in users) but is broader than the 'own record only' document policy; confirm product intent that email addresses of the whole company are visible.",
+    "SearchService::accessibleDocuments filters non-admin/hr employees to their own documents (user_id match), which is sound; but it trusts the 'employee' role check — a user with an employee record linked to another employee would see that other employee's docs. DocumentPolicy::isOwner does the correct comparison, so cross-user linking (only settable by admin/HR, see SEC-1) is the only path and is covered.",
+    "Password 'hashed' cast is correct; no plaintext secret is logged or returned in this diff (audit service logs before/after attribute values only; temp password is not persisted).",
+    "CSRF is handled framework-wide via PreventRequestForgery in both Filament panel middleware stacks and the standard session middleware; the download route is a GET download with no state change.",
+    "No rate limiting on login is present (generic hardening, no concrete vulnerability in this diff)."
+  ],
+  "testing_gaps": [
+    "No test asserts that HR cannot modify the employee user_id linkage via the admin edit form (current AuthorizationTest covers only view/update/delete and canUpdateFields unit calls, not the form field surface).",
+    "No test simulates a terminated employee with an already-open session hitting /documents/{version}/download — SEC-2 is untested.",
+    "No test verifies an imported account receives a usable, rotated credential or first-login flow (SEC-3).",
+    "No negative test for the download route when the acting user has no employee record (isOwner returns false path)."
+  ]
+}

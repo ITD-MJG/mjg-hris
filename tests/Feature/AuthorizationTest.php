@@ -31,7 +31,7 @@ it('admin can update any fields including identity', function () {
     $employee = Employee::factory()->create();
 
     expect($admin->can('update', $employee))->toBeTrue()
-        ->and((new EmployeePolicy)->canUpdateFields($admin, $employee, ['full_name', 'position', 'hire_date']))->toBeTrue();
+        ->and((new EmployeePolicy)->updateFields($admin, $employee, ['full_name', 'position', 'hire_date']))->toBeTrue();
 });
 
 it('hr_manager can edit records but not delete or manage accounts', function () {
@@ -59,10 +59,10 @@ it('employee can only update their own self-service fields', function () {
     $policy = new EmployeePolicy;
 
     // Own record, allowed fields.
-    expect($policy->canUpdateFields($user, $employee, ['phone', 'email', 'emergency_contact']))->toBeTrue();
+    expect($policy->updateFields($user, $employee, ['phone', 'email', 'emergency_contact']))->toBeTrue();
 
     // Own record, forbidden identity fields.
-    expect($policy->canUpdateFields($user, $employee, ['position', 'hire_date', 'full_name']))->toBeFalse();
+    expect($policy->updateFields($user, $employee, ['position', 'hire_date', 'full_name']))->toBeFalse();
 
     // Someone else's record — denied entirely.
     expect($user->can('update', $other))->toBeFalse();

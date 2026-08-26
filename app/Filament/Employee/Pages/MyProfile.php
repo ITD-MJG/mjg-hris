@@ -24,8 +24,6 @@ class MyProfile extends Page implements HasForms
 
     protected static ?string $title = 'My Profile';
 
-    public ?array $data = [];
-
     public function mount(): void
     {
         $this->form->fill($this->employee?->only(Employee::EMPLOYEE_EDITABLE_FIELDS) ?? []);
@@ -65,7 +63,16 @@ class MyProfile extends Page implements HasForms
             abort(403);
         }
 
-        $employee->update($this->form->getState());
+        $state = $this->form->getState();
+
+        // Enforce the field allowlist at the authorization layer (R10), not
+        // merely by which form widgets are rendered.
+        $submitted = array_keys($state);
+        if (! auth()->user()->can('updateFields', $employee, $submitted)) {
+            abort(403);
+        }
+
+        $employee->update($state);
 
         // Notify admins/HR of the self-service profile change (R19).
         $changes = $employee->getChanges();

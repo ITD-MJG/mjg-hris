@@ -119,6 +119,38 @@ it('unauthenticated download is redirected to login', function () {
     $this->get(route('documents.download', $version))->assertRedirect();
 });
 
+it('a terminated employee with a live session cannot download documents', function () {
+    $employeeUser = u5RoleUser('employee');
+    $employee = Employee::factory()->create(['user_id' => $employeeUser->id]);
+
+    Storage::disk('documents')->put('uploads/private.pdf', 'secret');
+    $document = Document::factory()->create(['employee_id' => $employee->id]);
+    $version = DocumentVersion::create([
+        'document_id' => $document->id,
+        'storage_path' => 'uploads/private.pdf',
+        'original_name' => 'private.pdf',
+    ]);
+
+    // Sanity: an active owner can download.
+    $this->actingAs($employeeUser)->get(route('documents.download', $version))->assertOk();
+
+    // Terminating deactivates the account; even with a still-valid session
+    // the download route must reject them (R23).
+    $employee->update(['employment_status' => Employee::STATUS_TERMINATED]);
+    $employeeUser->refresh();
+    expect($employeeUser->is_active)->toBeFalse();
+    $this->actingAs($employeeUser)->get(route('documents.download', $version))->assertForbidden();
+});
+
+it('deleting an employee deactivates their linked login account', function () {
+    $employeeUser = User::factory()->create();
+    $employee = Employee::factory()->create(['user_id' => $employeeUser->id]);
+
+    $employee->delete();
+
+    expect($employeeUser->fresh()->is_active)->toBeFalse();
+});
+
 it('admin document list page renders', function () {
     $admin = u5RoleUser('admin');
     Employee::factory()->count(2)->create();

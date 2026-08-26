@@ -3,7 +3,6 @@
 namespace App\Services;
 
 use App\Models\AuditLog;
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
 
 class AuditService
@@ -29,22 +28,6 @@ class AuditService
             'before' => $before,
             'after' => $after,
         ]);
-    }
-
-    /**
-     * Log a model update, capturing only the changed attributes.
-     */
-    public function logModelUpdate(Model $model, array $changes): AuditLog
-    {
-        $before = [];
-        $after = [];
-
-        foreach ($changes as $key => $value) {
-            $before[$key] = $model->getOriginal($key);
-            $after[$key] = $value;
-        }
-
-        return $this->log('updated', class_basename($model), $model->id, $before, $after);
     }
 
     /**

@@ -13,6 +13,7 @@ use Filament\Forms\Contracts\HasForms;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Schemas\Schema;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Spatie\Permission\Models\Role;
@@ -26,8 +27,6 @@ class ImportEmployees extends Page implements HasForms
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-arrow-up-tray';
 
     protected static ?string $title = 'Import Employees';
-
-    public ?array $data = [];
 
     public array $preview = [];
 
@@ -76,49 +75,73 @@ class ImportEmployees extends Page implements HasForms
 
     /**
      * Phase 2: confirm and commit records + login accounts (R15).
+     * Runs atomically; an error rolls back the whole batch.
      */
     public function confirm(): void
     {
         $employeeRole = Role::findOrCreate('employee');
         $audit = app(AuditService::class);
         $created = 0;
+        $credentials = [];
 
-        foreach (collect($this->preview['rows'] ?? []) as $row) {
-            $employee = Employee::create([
-                'full_name' => $row['full_name'],
-                'email' => $row['email'],
-                'phone' => $row['phone'],
-                'department' => $row['department'],
-                'position' => $row['position'],
-                'hire_date' => $row['hire_date'],
-                'employment_status' => $row['employment_status'] ?? Employee::STATUS_ACTIVE,
-            ]);
+        try {
+            DB::transaction(function () use (&$created, &$credentials, $employeeRole, $audit) {
+                foreach (collect($this->preview['rows'] ?? []) as $row) {
+                    $employee = Employee::create([
+                        'full_name' => $row['full_name'],
+                        'email' => $row['email'],
+                        'phone' => $row['phone'],
+                        'department' => $row['department'],
+                        'position' => $row['position'],
+                        'hire_date' => $row['hire_date'],
+                        'employment_status' => $row['employment_status'] ?? Employee::STATUS_ACTIVE,
+                    ]);
 
-            // Create a login account with a temporary credential (R15).
-            if ($row['email']) {
-                $tempPassword = Str::random(12);
-                $user = User::create([
-                    'name' => $row['full_name'],
-                    'email' => $row['email'],
-                    'password' => $tempPassword,
-                    'is_active' => $employee->employment_status !== Employee::STATUS_TERMINATED,
-                ]);
-                $user->assignRole($employeeRole);
-                $employee->update(['user_id' => $user->id]);
-            }
+                    // Create a login account with a temporary credential (R15).
+                    if ($row['email']) {
+                        $tempPassword = Str::random(12);
+                        $user = User::create([
+                            'name' => $row['full_name'],
+                            'email' => $row['email'],
+                            'password' => $tempPassword,
+                            'is_active' => $employee->employment_status !== Employee::STATUS_TERMINATED,
+                        ]);
+                        $user->assignRole($employeeRole);
+                        $employee->update(['user_id' => $user->id]);
+                        $credentials[] = ['email' => $user->email, 'password' => $tempPassword];
+                    }
 
-            $audit->log('created', 'Employee', $employee->id, null, $row);
-            $created++;
+                    $audit->log('created', 'Employee', $employee->id, null, $row);
+                    $created++;
+                }
+            });
+        } catch (\Throwable $e) {
+            $this->preview = [];
+            $this->hasFile = false;
+            $this->form->fill();
+
+            Notification::make()
+                ->danger()
+                ->title('Import failed')
+                ->body('The import was rolled back: '.$e->getMessage().' No records were committed.')
+                ->send();
+
+            return;
         }
 
         $this->preview = [];
         $this->hasFile = false;
         $this->form->fill();
 
+        // Temporary credentials are not stored or delivered via email by
+        // default (email is behind the SMTP flag). Admin must share them
+        // out-of-band; accounts are provisioned and ready to log in.
+        session()->flash('import_credentials', $credentials);
+
         Notification::make()
             ->success()
             ->title("Imported {$created} employee record(s).")
-            ->body('Duplicates were excluded and can be reviewed in the summary.')
+            ->body('Duplicates were excluded. New accounts are ready; share temporary credentials with each employee.')
             ->send();
     }
 
