@@ -1,0 +1,4 @@
+full_name,email,phone,department,position,hire_date,employment_status
+Jane Doe,jane@example.com,555-0101,Engineering,Engineer,2024-01-15,active
+John Smith,john@example.com,555-0102,Sales,Manager,2023-06-01,active
+Bob Jones,bob@example.com,555-0103,Finance,Analyst,2022-03-20,on-leave

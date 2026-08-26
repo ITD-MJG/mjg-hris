@@ -1,0 +1,3 @@
+full_name,email,phone,department,position,hire_date,employment_status
+Bad Email,not-an-email,555-0101,Eng,Engineer,2024-01-15,active
+Bad Status,person@example.com,555-0102,Eng,Engineer,2024-01-15,weird-status
