@@ -1,18 +1,21 @@
 <?php
 
+use App\Filament\Employee\Pages\Directory;
 use App\Models\Employee;
 use App\Models\User;
+use App\Policies\EmployeePolicy;
 use Spatie\Permission\Models\Role;
+use Spatie\Permission\PermissionRegistrar;
 
 beforeEach(function () {
-    app(Spatie\Permission\PermissionRegistrar::class)->forgetCachedPermissions();
+    app(PermissionRegistrar::class)->forgetCachedPermissions();
 });
 
 function u4RoleUser(string $role): User
 {
     $user = User::factory()->create();
     $user->assignRole(Role::findOrCreate($role));
-    app(Spatie\Permission\PermissionRegistrar::class)->forgetCachedPermissions();
+    app(PermissionRegistrar::class)->forgetCachedPermissions();
 
     return $user;
 }
@@ -54,9 +57,9 @@ it('terminated employees are excluded from the directory', function () {
     $active = Employee::factory()->create();
     $terminated = Employee::factory()->terminated()->create();
 
-    $directory = app(\App\Filament\Employee\Pages\Directory::class);
+    $directory = app(Directory::class);
     // Directory uses the active scope query.
-    $activeIds = \App\Models\Employee::active()->pluck('id');
+    $activeIds = Employee::active()->pluck('id');
 
     expect($activeIds)->toContain($active->id)
         ->and($activeIds)->not->toContain($terminated->id);
@@ -73,7 +76,7 @@ it('employee can update only self-service fields via the profile form', function
     $this->actingAs($user);
 
     // Simulate the policy check used by MyProfile::save.
-    $policy = new App\Policies\EmployeePolicy;
+    $policy = new EmployeePolicy;
 
     expect($policy->canUpdateFields($user, $employee, ['phone', 'email']))->toBeTrue()
         ->and($policy->canUpdateFields($user, $employee, ['position']))->toBeFalse();

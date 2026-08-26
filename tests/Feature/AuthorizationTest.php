@@ -3,13 +3,16 @@
 use App\Models\Document;
 use App\Models\Employee;
 use App\Models\User;
+use App\Policies\EmployeePolicy;
+use Spatie\Permission\Models\Role;
+use Spatie\Permission\PermissionRegistrar;
 
 function makeRoleUser(string $role): User
 {
-    $role = Spatie\Permission\Models\Role::findOrCreate($role);
+    $role = Role::findOrCreate($role);
     $user = User::factory()->create();
     $user->assignRole($role);
-    app(Spatie\Permission\PermissionRegistrar::class)->forgetCachedPermissions();
+    app(PermissionRegistrar::class)->forgetCachedPermissions();
 
     return $user;
 }
@@ -28,7 +31,7 @@ it('admin can update any fields including identity', function () {
     $employee = Employee::factory()->create();
 
     expect($admin->can('update', $employee))->toBeTrue()
-        ->and((new App\Policies\EmployeePolicy)->canUpdateFields($admin, $employee, ['full_name', 'position', 'hire_date']))->toBeTrue();
+        ->and((new EmployeePolicy)->canUpdateFields($admin, $employee, ['full_name', 'position', 'hire_date']))->toBeTrue();
 });
 
 it('hr_manager can edit records but not delete or manage accounts', function () {
@@ -53,7 +56,7 @@ it('employee can only update their own self-service fields', function () {
     $employee->update(['user_id' => $user->id]);
     $other = Employee::factory()->create();
 
-    $policy = new App\Policies\EmployeePolicy;
+    $policy = new EmployeePolicy;
 
     // Own record, allowed fields.
     expect($policy->canUpdateFields($user, $employee, ['phone', 'email', 'emergency_contact']))->toBeTrue();
@@ -109,7 +112,7 @@ it('only admins can delete documents', function () {
 });
 
 it('deactivated users cannot access any panel', function () {
-    $role = Spatie\Permission\Models\Role::findOrCreate('admin');
+    $role = Role::findOrCreate('admin');
     $user = User::factory()->create(['is_active' => false]);
     $user->assignRole($role);
 

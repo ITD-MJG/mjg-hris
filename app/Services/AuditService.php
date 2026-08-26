@@ -3,6 +3,8 @@
 namespace App\Services;
 
 use App\Models\AuditLog;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Collection;
 
 class AuditService
 {
@@ -32,7 +34,7 @@ class AuditService
     /**
      * Log a model update, capturing only the changed attributes.
      */
-    public function logModelUpdate(\Illuminate\Database\Eloquent\Model $model, array $changes): AuditLog
+    public function logModelUpdate(Model $model, array $changes): AuditLog
     {
         $before = [];
         $after = [];
@@ -49,7 +51,7 @@ class AuditService
      * Employment-history entries for an employee profile (R18):
      * audit records where role/status/department changed.
      */
-    public function employmentTimeline(int $employeeId): \Illuminate\Support\Collection
+    public function employmentTimeline(int $employeeId): Collection
     {
         $relevant = ['position', 'department', 'employment_status', 'manager_id'];
 

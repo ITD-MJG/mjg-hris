@@ -7,9 +7,7 @@ use App\Services\AuditService;
 
 class EmployeeObserver
 {
-    public function __construct(private AuditService $audit)
-    {
-    }
+    public function __construct(private AuditService $audit) {}
 
     /**
      * Handle archive lifecycle (R2, R23):

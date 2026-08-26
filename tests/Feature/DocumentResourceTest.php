@@ -4,20 +4,21 @@ use App\Models\Document;
 use App\Models\DocumentVersion;
 use App\Models\Employee;
 use App\Models\User;
-use Illuminate\Http\UploadedFile;
+use App\Services\DocumentVersionService;
 use Illuminate\Support\Facades\Storage;
 use Spatie\Permission\Models\Role;
+use Spatie\Permission\PermissionRegistrar;
 
 beforeEach(function () {
     Storage::fake('documents');
-    app(Spatie\Permission\PermissionRegistrar::class)->forgetCachedPermissions();
+    app(PermissionRegistrar::class)->forgetCachedPermissions();
 });
 
 function u5RoleUser(string $role): User
 {
     $user = User::factory()->create();
     $user->assignRole(Role::findOrCreate($role));
-    app(Spatie\Permission\PermissionRegistrar::class)->forgetCachedPermissions();
+    app(PermissionRegistrar::class)->forgetCachedPermissions();
 
     return $user;
 }
@@ -36,7 +37,7 @@ it('creating a document with a file promotes a current version', function () {
         'tags' => ['contract', 'onboarding'],
     ]);
 
-    $version = app(\App\Services\DocumentVersionService::class)
+    $version = app(DocumentVersionService::class)
         ->promote($document, 'uploads/contract.pdf', 'contract.pdf');
 
     expect($document->fresh()->current_version_id)->toBe($version->id)
@@ -49,7 +50,7 @@ it('uploading a second file creates a new version and keeps the prior one', func
 
     $this->actingAs($admin);
 
-    $service = app(\App\Services\DocumentVersionService::class);
+    $service = app(DocumentVersionService::class);
     $document = Document::factory()->create(['employee_id' => $employee->id]);
 
     $v1 = $service->promote($document, 'uploads/v1.pdf', 'v1.pdf');
@@ -64,7 +65,7 @@ it('upload without a file creates no version', function () {
     $employee = Employee::factory()->create();
     $document = Document::factory()->create(['employee_id' => $employee->id]);
 
-    app(\App\Services\DocumentVersionService::class)->promote($document, null);
+    app(DocumentVersionService::class)->promote($document, null);
 
     expect($document->versions)->toHaveCount(0);
 });

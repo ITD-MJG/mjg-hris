@@ -12,9 +12,7 @@ class EmployeeProfileUpdated extends Notification implements ShouldQueue
 {
     use Queueable;
 
-    public function __construct(public Employee $employee, public array $changes)
-    {
-    }
+    public function __construct(public Employee $employee, public array $changes) {}
 
     /**
      * Route the notification through mail only when SMTP is configured (R19).

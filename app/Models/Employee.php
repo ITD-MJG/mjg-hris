@@ -29,7 +29,9 @@ class Employee extends Model
     use HasFactory;
 
     public const STATUS_ACTIVE = 'active';
+
     public const STATUS_ON_LEAVE = 'on-leave';
+
     public const STATUS_TERMINATED = 'terminated';
 
     public const EMPLOYEE_EDITABLE_FIELDS = [

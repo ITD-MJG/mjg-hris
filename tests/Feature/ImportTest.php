@@ -4,16 +4,17 @@ use App\Models\Employee;
 use App\Models\User;
 use App\Services\ImportPreviewService;
 use Spatie\Permission\Models\Role;
+use Spatie\Permission\PermissionRegistrar;
 
 beforeEach(function () {
-    app(Spatie\Permission\PermissionRegistrar::class)->forgetCachedPermissions();
+    app(PermissionRegistrar::class)->forgetCachedPermissions();
 });
 
 function u8RoleUser(string $role): User
 {
     $user = User::factory()->create();
     $user->assignRole(Role::findOrCreate($role));
-    app(Spatie\Permission\PermissionRegistrar::class)->forgetCachedPermissions();
+    app(PermissionRegistrar::class)->forgetCachedPermissions();
 
     return $user;
 }

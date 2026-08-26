@@ -59,6 +59,7 @@ class EmployeePolicy
         if ($user->hasRole('hr_manager')) {
             // HR may edit identity/employment fields but not the account linkage.
             $forbidden = ['user_id'];
+
             return empty(array_intersect($forbidden, $fields));
         }
 

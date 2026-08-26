@@ -5,6 +5,7 @@ namespace App\Filament\Employee\Pages;
 use App\Models\Employee;
 use BackedEnum;
 use Filament\Pages\Page;
+use Illuminate\Support\Collection;
 
 class OrgChart extends Page
 {
@@ -18,7 +19,7 @@ class OrgChart extends Page
      * Root employees (no manager) with their reports, recursively limited
      * to active employees for the org chart (R2, R4).
      */
-    public function getRootsProperty(): \Illuminate\Support\Collection
+    public function getRootsProperty(): Collection
     {
         return Employee::query()
             ->active()

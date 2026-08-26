@@ -2,8 +2,9 @@
 
 namespace App\Services;
 
+use App\Imports\EmployeesImport;
 use App\Models\Employee;
-use Illuminate\Support\Collection;
+use Maatwebsite\Excel\Facades\Excel;
 
 class ImportPreviewService
 {
@@ -18,7 +19,7 @@ class ImportPreviewService
      */
     public function preview(string $path): array
     {
-        $rows = \Maatwebsite\Excel\Facades\Excel::toArray(new \App\Imports\EmployeesImport, $path);
+        $rows = Excel::toArray(new EmployeesImport, $path);
         $sheet = $rows[0] ?? [];
 
         if (empty($sheet)) {
@@ -117,6 +118,7 @@ class ImportPreviewService
 
         return $existing->contains(function ($e) use ($normalized) {
             $eName = strtolower(preg_replace('/\s+/', '', (string) $e->full_name));
+
             // Exact normalized-name match or high-similarity fuzzy match.
             return $eName === $normalized
                 || (function_exists('levenshtein') && levenshtein($eName, $normalized) <= max(1, (int) (strlen($normalized) * 0.1)));

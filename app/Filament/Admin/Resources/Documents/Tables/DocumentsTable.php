@@ -2,6 +2,7 @@
 
 namespace App\Filament\Admin\Resources\Documents\Tables;
 
+use App\Models\Document;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
@@ -39,7 +40,7 @@ class DocumentsTable
             ])
             ->filters([
                 SelectFilter::make('type')
-                    ->options(\App\Models\Document::TYPES),
+                    ->options(Document::TYPES),
             ])
             ->defaultSort('updated_at', 'desc')
             ->recordActions([

@@ -3,6 +3,7 @@
 namespace App\Filament\Admin\Resources\Documents\Pages;
 
 use App\Filament\Admin\Resources\Documents\DocumentResource;
+use App\Services\DocumentVersionService;
 use Filament\Resources\Pages\CreateRecord;
 
 class CreateDocument extends CreateRecord
@@ -21,7 +22,7 @@ class CreateDocument extends CreateRecord
         $originalNames = $data['original_filename'] ?? [];
         $originalName = is_array($originalNames) ? ($originalNames[0] ?? null) : $originalNames;
 
-        app(\App\Services\DocumentVersionService::class)
+        app(DocumentVersionService::class)
             ->promote($this->getRecord(), $file, $originalName);
     }
 }

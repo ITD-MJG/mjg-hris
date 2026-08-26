@@ -3,14 +3,16 @@
 namespace App\Filament\Employee\Pages;
 
 use App\Models\Employee;
+use App\Models\User;
+use App\Notifications\EmployeeProfileUpdated;
 use BackedEnum;
-use Filament\Actions\Action;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Concerns\InteractsWithForms;
 use Filament\Forms\Contracts\HasForms;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
+use Filament\Schemas\Schema;
 
 class MyProfile extends Page implements HasForms
 {
@@ -34,7 +36,7 @@ class MyProfile extends Page implements HasForms
         return auth()->user()?->employee;
     }
 
-    public function form(\Filament\Schemas\Schema $schema): \Filament\Schemas\Schema
+    public function form(Schema $schema): Schema
     {
         return $schema
             ->components([
@@ -69,8 +71,8 @@ class MyProfile extends Page implements HasForms
         $changes = $employee->getChanges();
         unset($changes['updated_at']);
         if (filled($changes)) {
-            $admins = \App\Models\User::role(['admin', 'hr_manager'])->active()->get();
-            \Illuminate\Support\Facades\Notification::send($admins, new \App\Notifications\EmployeeProfileUpdated($employee, $changes));
+            $admins = User::role(['admin', 'hr_manager'])->active()->get();
+            \Illuminate\Support\Facades\Notification::send($admins, new EmployeeProfileUpdated($employee, $changes));
         }
 
         Notification::make()->success()->title('Profile updated.')->send();

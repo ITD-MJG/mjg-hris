@@ -2,8 +2,8 @@
 
 namespace App\Filament\Admin\Resources\Documents\RelationManagers;
 
-use Filament\Forms\Form;
 use Filament\Resources\RelationManagers\RelationManager;
+use Filament\Tables\Actions\Action;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 
@@ -29,7 +29,7 @@ class VersionsRelationManager extends RelationManager
                     ->label('Uploaded by'),
             ])
             ->recordActions([
-                \Filament\Tables\Actions\Action::make('download')
+                Action::make('download')
                     ->label('Download')
                     ->icon('heroicon-o-arrow-down-tray')
                     ->url(fn ($record) => route('documents.download', $record))

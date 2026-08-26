@@ -7,9 +7,7 @@ use App\Services\AuditService;
 
 class DocumentObserver
 {
-    public function __construct(private AuditService $audit)
-    {
-    }
+    public function __construct(private AuditService $audit) {}
 
     /**
      * Audit document creation (R12).

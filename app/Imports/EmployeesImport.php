@@ -2,11 +2,12 @@
 
 namespace App\Imports;
 
+use Maatwebsite\Excel\Concerns\Import;
 use Maatwebsite\Excel\Concerns\Importable;
 use Maatwebsite\Excel\Concerns\WithBatchInserts;
 use Maatwebsite\Excel\Concerns\WithChunkReading;
 
-class EmployeesImport implements \Maatwebsite\Excel\Concerns\Import, WithChunkReading, WithBatchInserts
+class EmployeesImport implements Import, WithBatchInserts, WithChunkReading
 {
     use Importable;
 

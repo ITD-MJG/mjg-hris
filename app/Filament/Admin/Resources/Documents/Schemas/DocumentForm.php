@@ -5,8 +5,8 @@ namespace App\Filament\Admin\Resources\Documents\Schemas;
 use App\Models\Document;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Select;
-use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\TagsInput;
+use Filament\Forms\Components\TextInput;
 use Filament\Schemas\Schema;
 
 class DocumentForm

@@ -7,6 +7,7 @@ use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
 use Filament\Tables\Columns\ImageColumn;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 
 class EmployeesTable
@@ -56,13 +57,13 @@ class EmployeesTable
                     ->toggleable(isToggledHiddenByDefault: true),
             ])
             ->filters([
-                \Filament\Tables\Filters\SelectFilter::make('employment_status')
+                SelectFilter::make('employment_status')
                     ->options([
                         'active' => 'Active',
                         'on-leave' => 'On Leave',
                         'terminated' => 'Terminated',
                     ]),
-                \Filament\Tables\Filters\SelectFilter::make('department'),
+                SelectFilter::make('department'),
             ])
             ->defaultSort('full_name')
             ->recordActions([

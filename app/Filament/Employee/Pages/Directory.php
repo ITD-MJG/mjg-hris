@@ -5,6 +5,7 @@ namespace App\Filament\Employee\Pages;
 use App\Models\Employee;
 use BackedEnum;
 use Filament\Pages\Page;
+use Illuminate\Database\Eloquent\Collection;
 
 class Directory extends Page
 {
@@ -17,7 +18,7 @@ class Directory extends Page
     /**
      * Active (non-terminated) employees for the directory.
      */
-    public function getEmployeesProperty(): \Illuminate\Database\Eloquent\Collection
+    public function getEmployeesProperty(): Collection
     {
         return Employee::query()
             ->active()

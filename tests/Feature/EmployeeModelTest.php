@@ -5,6 +5,7 @@ use App\Models\Document;
 use App\Models\DocumentVersion;
 use App\Models\Employee;
 use App\Models\User;
+use Illuminate\Database\QueryException;
 
 it('creates a valid employee via factory', function () {
     $employee = Employee::factory()->create();
@@ -70,7 +71,7 @@ it('deactivating a user sets is_active false and excludes from active scope', fu
 
 it('enforces valid employment status values', function () {
     expect(fn () => Employee::factory()->create(['employment_status' => 'bogus']))
-        ->toThrow(Illuminate\Database\QueryException::class);
+        ->toThrow(QueryException::class);
 });
 
 it('employee self-service subset is defined', function () {

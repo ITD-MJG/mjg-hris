@@ -4,12 +4,14 @@ use App\Models\AuditLog;
 use App\Models\Document;
 use App\Models\Employee;
 use App\Models\User;
+use App\Notifications\EmployeeProfileUpdated;
 use App\Services\AuditService;
 use Illuminate\Support\Facades\Notification;
 use Spatie\Permission\Models\Role;
+use Spatie\Permission\PermissionRegistrar;
 
 beforeEach(function () {
-    app(Spatie\Permission\PermissionRegistrar::class)->forgetCachedPermissions();
+    app(PermissionRegistrar::class)->forgetCachedPermissions();
     Notification::fake();
 });
 
@@ -17,7 +19,7 @@ function u7RoleUser(string $role): User
 {
     $user = User::factory()->create();
     $user->assignRole(Role::findOrCreate($role));
-    app(Spatie\Permission\PermissionRegistrar::class)->forgetCachedPermissions();
+    app(PermissionRegistrar::class)->forgetCachedPermissions();
 
     return $user;
 }
@@ -105,15 +107,15 @@ it('employee profile update notifies admins and HR', function () {
 
     Notification::send(
         User::role(['admin', 'hr_manager'])->active()->get(),
-        new \App\Notifications\EmployeeProfileUpdated($employee, ['phone' => '222'])
+        new EmployeeProfileUpdated($employee, ['phone' => '222'])
     );
 
-    Notification::assertSentTo([$admin, $hr], \App\Notifications\EmployeeProfileUpdated::class);
+    Notification::assertSentTo([$admin, $hr], EmployeeProfileUpdated::class);
 });
 
 it('email notification is gated behind the SMTP flag', function () {
     config(['app.notifications_email_enabled' => false]);
-    $notification = new \App\Notifications\EmployeeProfileUpdated(Employee::factory()->create(), ['phone' => '222']);
+    $notification = new EmployeeProfileUpdated(Employee::factory()->create(), ['phone' => '222']);
     $user = User::factory()->create();
 
     expect($notification->via($user))->not->toContain('mail');
