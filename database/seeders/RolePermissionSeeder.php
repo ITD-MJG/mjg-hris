@@ -8,10 +8,11 @@ use Spatie\Permission\Models\Role;
 class RolePermissionSeeder extends Seeder
 {
     /**
-     * Seed the three application roles (R9).
+     * Seed the application roles (R9).
      */
     public function run(): void
     {
+        Role::findOrCreate('super_admin');
         Role::findOrCreate('admin');
         Role::findOrCreate('hr_manager');
         Role::findOrCreate('employee');
