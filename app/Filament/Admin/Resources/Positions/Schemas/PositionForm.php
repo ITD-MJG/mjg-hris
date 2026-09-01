@@ -1,0 +1,21 @@
+<?php
+
+namespace App\Filament\Admin\Resources\Positions\Schemas;
+
+use Filament\Forms\Components\TextInput;
+use Filament\Schemas\Schema;
+
+class PositionForm
+{
+    public static function configure(Schema $schema): Schema
+    {
+        return $schema
+            ->components([
+                TextInput::make('name')
+                    ->label('Position title')
+                    ->required()
+                    ->unique(ignoreRecord: true)
+                    ->maxLength(255),
+            ]);
+    }
+}

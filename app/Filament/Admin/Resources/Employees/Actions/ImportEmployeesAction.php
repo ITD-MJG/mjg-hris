@@ -5,6 +5,7 @@ namespace App\Filament\Admin\Resources\Employees\Actions;
 use App\Models\Employee;
 use App\Models\User;
 use App\Services\AuditService;
+use App\Services\DepartmentPositionService;
 use App\Services\ImportPreviewService;
 use Filament\Actions\Action;
 use Filament\Forms\Components\FileUpload;
@@ -16,6 +17,11 @@ use Spatie\Permission\Models\Role;
 
 class ImportEmployeesAction extends Action
 {
+    public static function getDefaultName(): ?string
+    {
+        return 'importEmployees';
+    }
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -84,18 +90,19 @@ class ImportEmployeesAction extends Action
                 // Commit valid rows atomically (reuses the two-phase confirm flow).
                 $employeeRole = Role::findOrCreate('employee');
                 $audit = app(AuditService::class);
+                $deptPos = app(DepartmentPositionService::class);
                 $created = 0;
                 $credentials = [];
 
                 try {
-                    DB::transaction(function () use (&$created, &$credentials, $rows, $employeeRole, $audit) {
+                    DB::transaction(function () use (&$created, &$credentials, $rows, $employeeRole, $audit, $deptPos) {
                         foreach ($rows as $row) {
                             $employee = Employee::create([
                                 'full_name' => $row['full_name'],
                                 'email' => $row['email'],
                                 'phone' => $row['phone'],
-                                'department' => $row['department'],
-                                'position' => $row['position'],
+                                'department_id' => $deptPos->resolveDepartment($row['department'])?->id,
+                                'position_id' => $deptPos->resolvePosition($row['position'])?->id,
                                 'hire_date' => $row['hire_date'],
                                 'employment_status' => $row['employment_status'] ?? Employee::STATUS_ACTIVE,
                             ]);

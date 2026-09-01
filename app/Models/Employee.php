@@ -15,8 +15,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
     'phone',
     'emergency_contact',
     'photo_path',
-    'department',
-    'position',
+    'department_id',
+    'position_id',
     'manager_id',
     'hire_date',
     'employment_status',
@@ -45,6 +45,16 @@ class Employee extends Model
         return [
             'hire_date' => 'date',
         ];
+    }
+
+    public function department(): BelongsTo
+    {
+        return $this->belongsTo(Department::class);
+    }
+
+    public function position(): BelongsTo
+    {
+        return $this->belongsTo(Position::class);
     }
 
     public function manager(): BelongsTo

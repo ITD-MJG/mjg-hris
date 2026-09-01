@@ -14,13 +14,13 @@
                     @endif
                     <div>
                         <h3 class="font-semibold text-gray-900 dark:text-white">{{ $employee->full_name }}</h3>
-                        <p class="text-sm text-gray-500">{{ $employee->position }}</p>
+                        <p class="text-sm text-gray-500">{{ $employee->position?->name }}</p>
                     </div>
                 </div>
                 <dl class="mt-4 text-sm space-y-1">
                     <div class="flex justify-between">
                         <dt class="text-gray-500">Department</dt>
-                        <dd class="text-gray-900 dark:text-white">{{ $employee->department ?? '—' }}</dd>
+                        <dd class="text-gray-900 dark:text-white">{{ $employee->department?->name ?? '—' }}</dd>
                     </div>
                     <div class="flex justify-between">
                         <dt class="text-gray-500">Manager</dt>

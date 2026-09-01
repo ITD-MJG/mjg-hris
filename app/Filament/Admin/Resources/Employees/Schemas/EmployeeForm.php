@@ -29,8 +29,30 @@ class EmployeeForm
                     ->image()
                     ->directory('employee-photos')
                     ->imageResizeMode('cover'),
-                TextInput::make('department'),
-                TextInput::make('position'),
+                Select::make('department_id')
+                    ->relationship('department', 'name')
+                    ->label('Department')
+                    ->searchable()
+                    ->preload()
+                    ->createOptionForm([
+                        TextInput::make('name')
+                            ->label('Department name')
+                            ->required()
+                            ->unique(),
+                    ])
+                    ->placeholder('No department'),
+                Select::make('position_id')
+                    ->relationship('position', 'name')
+                    ->label('Position')
+                    ->searchable()
+                    ->preload()
+                    ->createOptionForm([
+                        TextInput::make('name')
+                            ->label('Position title')
+                            ->required()
+                            ->unique(),
+                    ])
+                    ->placeholder('No position'),
                 Select::make('manager_id')
                     ->relationship('manager', 'full_name', modifyQueryUsing: fn ($query) => $query->active())
                     ->searchable()

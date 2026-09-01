@@ -2,6 +2,7 @@
 
 namespace App\Filament\Employee\Pages;
 
+use App\Models\Department;
 use App\Models\Employee;
 use BackedEnum;
 use Filament\Pages\Page;
@@ -22,8 +23,8 @@ class Directory extends Page
     {
         return Employee::query()
             ->active()
-            ->with('manager')
-            ->orderBy('department')
+            ->with(['manager', 'department', 'position'])
+            ->orderBy(Department::select('name')->whereColumn('departments.id', 'employees.department_id'))
             ->orderBy('full_name')
             ->get();
     }

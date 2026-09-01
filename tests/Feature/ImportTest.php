@@ -2,6 +2,7 @@
 
 use App\Models\Employee;
 use App\Models\User;
+use App\Services\DepartmentPositionService;
 use App\Services\ImportPreviewService;
 use Spatie\Permission\Models\Role;
 use Spatie\Permission\PermissionRegistrar;
@@ -61,13 +62,14 @@ it('commit creates records and login accounts with temporary credentials', funct
     $preview = app(ImportPreviewService::class)->preview(base_path('tests/Fixtures/employees-valid.csv'));
 
     $employeeRole = Role::findOrCreate('employee');
+    $deptPos = app(DepartmentPositionService::class);
     $created = 0;
     foreach ($preview['rows'] as $row) {
         $employee = Employee::create([
             'full_name' => $row['full_name'],
             'email' => $row['email'],
-            'department' => $row['department'],
-            'position' => $row['position'],
+            'department_id' => $deptPos->resolveDepartment($row['department'])?->id,
+            'position_id' => $deptPos->resolvePosition($row['position'])?->id,
             'hire_date' => $row['hire_date'],
             'employment_status' => $row['employment_status'],
         ]);
@@ -90,22 +92,6 @@ it('commit creates records and login accounts with temporary credentials', funct
     $jane = User::where('email', 'jane@example.com')->first();
     expect($jane)->not->toBeNull()
         ->and($jane->hasRole('employee'))->toBeTrue();
-});
-
-it('the import page renders for an admin', function () {
-    $admin = u8RoleUser('admin');
-
-    $this->actingAs($admin)
-        ->get('/admin/import-employees')
-        ->assertOk();
-});
-
-it('an hr_manager can access the import page', function () {
-    $hr = u8RoleUser('hr_manager');
-
-    $this->actingAs($hr)
-        ->get('/admin/import-employees')
-        ->assertOk();
 });
 
 it('a header-only file produces an error summary', function () {

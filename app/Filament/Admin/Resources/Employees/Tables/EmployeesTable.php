@@ -25,12 +25,16 @@ class EmployeesTable
                     ->label('Email address')
                     ->searchable()
                     ->toggleable(),
-                TextColumn::make('department')
+                TextColumn::make('department.name')
+                    ->label('Department')
                     ->searchable()
-                    ->sortable(),
-                TextColumn::make('position')
+                    ->sortable()
+                    ->placeholder('—'),
+                TextColumn::make('position.name')
+                    ->label('Position')
                     ->searchable()
-                    ->sortable(),
+                    ->sortable()
+                    ->placeholder('—'),
                 TextColumn::make('manager.full_name')
                     ->label('Manager')
                     ->searchable()
@@ -63,7 +67,16 @@ class EmployeesTable
                         'on-leave' => 'On Leave',
                         'terminated' => 'Terminated',
                     ]),
-                SelectFilter::make('department'),
+                SelectFilter::make('department_id')
+                    ->label('Department')
+                    ->relationship('department', 'name')
+                    ->searchable()
+                    ->preload(),
+                SelectFilter::make('position_id')
+                    ->label('Position')
+                    ->relationship('position', 'name')
+                    ->searchable()
+                    ->preload(),
             ])
             ->defaultSort('full_name')
             ->recordActions([

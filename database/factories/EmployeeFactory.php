@@ -2,7 +2,9 @@
 
 namespace Database\Factories;
 
+use App\Models\Department;
 use App\Models\Employee;
+use App\Models\Position;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**
@@ -22,8 +24,8 @@ class EmployeeFactory extends Factory
             'email' => fake()->unique()->safeEmail(),
             'phone' => fake()->phoneNumber(),
             'emergency_contact' => fake()->name().' ('.fake()->phoneNumber().')',
-            'department' => fake()->randomElement(['Engineering', 'Sales', 'Marketing', 'HR', 'Finance']),
-            'position' => fake()->jobTitle(),
+            'department_id' => Department::factory(),
+            'position_id' => Position::factory(),
             'hire_date' => fake()->date(),
             'employment_status' => Employee::STATUS_ACTIVE,
             'manager_id' => null,

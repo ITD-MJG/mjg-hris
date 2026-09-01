@@ -8,7 +8,7 @@
                     </span>
                     <div>
                         <p class="font-semibold text-gray-900 dark:text-white">{{ $root->full_name }}</p>
-                        <p class="text-xs text-gray-500">{{ $root->position }} · {{ $root->department }}</p>
+                        <p class="text-xs text-gray-500">{{ $root->position?->name }} · {{ $root->department?->name }}</p>
                     </div>
                 </div>
                 @if($root->reports->isNotEmpty())
@@ -20,7 +20,7 @@
                                 </span>
                                 <div>
                                     <p class="text-sm font-medium text-gray-900 dark:text-white">{{ $report->full_name }}</p>
-                                    <p class="text-xs text-gray-500">{{ $report->position }}</p>
+                                    <p class="text-xs text-gray-500">{{ $report->position?->name }}</p>
                                 </div>
                             </div>
                         @endforeach

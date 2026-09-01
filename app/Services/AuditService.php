@@ -36,7 +36,7 @@ class AuditService
      */
     public function employmentTimeline(int $employeeId): Collection
     {
-        $relevant = ['position', 'department', 'employment_status', 'manager_id'];
+        $relevant = ['position_id', 'department_id', 'employment_status', 'manager_id'];
 
         return AuditLog::query()
             ->where('entity_type', 'Employee')

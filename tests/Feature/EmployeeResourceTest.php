@@ -70,7 +70,6 @@ it('employee can update only self-service fields via the profile form', function
     $employee = Employee::factory()->create([
         'user_id' => $user->id,
         'phone' => 'old-phone',
-        'position' => 'Engineer',
     ]);
 
     $this->actingAs($user);

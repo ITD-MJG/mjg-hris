@@ -1,8 +1,10 @@
 <?php
 
 use App\Models\AuditLog;
+use App\Models\Department;
 use App\Models\Document;
 use App\Models\Employee;
+use App\Models\Position;
 use App\Models\User;
 use App\Notifications\EmployeeProfileUpdated;
 use App\Services\AuditService;
@@ -25,14 +27,16 @@ function u7RoleUser(string $role): User
 }
 
 it('records an audit entry when an employee is updated', function () {
-    $employee = Employee::factory()->create(['position' => 'Engineer']);
-    $employee->update(['position' => 'Senior Engineer']);
+    $pos = Position::factory()->create(['name' => 'Engineer']);
+    $employee = Employee::factory()->create(['position_id' => $pos->id]);
+    $newPos = Position::factory()->create(['name' => 'Senior Engineer']);
+    $employee->update(['position_id' => $newPos->id]);
 
     $log = AuditLog::where('entity_type', 'Employee')->where('entity_id', $employee->id)->latest()->first();
 
     expect($log)->not->toBeNull()
-        ->and($log->after)->toHaveKey('position', 'Senior Engineer')
-        ->and($log->before)->toHaveKey('position', 'Engineer');
+        ->and($log->after)->toHaveKey('position_id', $newPos->id)
+        ->and($log->before)->toHaveKey('position_id', $pos->id);
 });
 
 it('records an audit entry when a document is created', function () {
@@ -46,10 +50,14 @@ it('records an audit entry when a document is created', function () {
 });
 
 it('builds an employment-history timeline from role/status/department changes', function () {
-    $employee = Employee::factory()->create(['position' => 'Engineer', 'department' => 'Engineering']);
+    $pos1 = Position::factory()->create(['name' => 'Engineer']);
+    $dept1 = Department::factory()->create(['name' => 'Engineering']);
+    $employee = Employee::factory()->create(['position_id' => $pos1->id, 'department_id' => $dept1->id]);
 
-    $employee->update(['position' => 'Senior Engineer']);
-    $employee->update(['department' => 'Platform']);
+    $pos2 = Position::factory()->create(['name' => 'Senior Engineer']);
+    $dept2 = Department::factory()->create(['name' => 'Platform']);
+    $employee->update(['position_id' => $pos2->id]);
+    $employee->update(['department_id' => $dept2->id]);
 
     $timeline = app(AuditService::class)->employmentTimeline($employee->id);
 
