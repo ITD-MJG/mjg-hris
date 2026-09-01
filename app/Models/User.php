@@ -32,7 +32,7 @@ class User extends Authenticatable implements FilamentUser
         }
 
         if ($panel->getId() === 'admin') {
-            return $this->hasAnyRole(['admin', 'hr_manager']);
+            return $this->hasAnyRole(['super_admin', 'admin', 'hr_manager']);
         }
 
         // Employee panel (self-service) — open to all active users.
