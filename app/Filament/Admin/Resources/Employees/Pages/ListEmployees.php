@@ -2,6 +2,7 @@
 
 namespace App\Filament\Admin\Resources\Employees\Pages;
 
+use App\Filament\Admin\Resources\Employees\Actions\ImportEmployeesAction;
 use App\Filament\Admin\Resources\Employees\EmployeeResource;
 use Filament\Actions\CreateAction;
 use Filament\Resources\Pages\ListRecords;
@@ -13,6 +14,7 @@ class ListEmployees extends ListRecords
     protected function getHeaderActions(): array
     {
         return [
+            ImportEmployeesAction::make(),
             CreateAction::make(),
         ];
     }
