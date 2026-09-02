@@ -2,6 +2,7 @@
 
 namespace App\Filament\Admin\Resources\Positions\Pages;
 
+use App\Filament\Admin\Resources\Positions\Actions\ImportPositionsAction;
 use App\Filament\Admin\Resources\Positions\PositionResource;
 use Filament\Actions\CreateAction;
 use Filament\Resources\Pages\ListRecords;
@@ -13,6 +14,7 @@ class ListPositions extends ListRecords
     protected function getHeaderActions(): array
     {
         return [
+            ImportPositionsAction::make(),
             CreateAction::make(),
         ];
     }

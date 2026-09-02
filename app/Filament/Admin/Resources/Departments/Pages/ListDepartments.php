@@ -2,6 +2,7 @@
 
 namespace App\Filament\Admin\Resources\Departments\Pages;
 
+use App\Filament\Admin\Resources\Departments\Actions\ImportDepartmentsAction;
 use App\Filament\Admin\Resources\Departments\DepartmentResource;
 use Filament\Actions\CreateAction;
 use Filament\Resources\Pages\ListRecords;
@@ -13,6 +14,7 @@ class ListDepartments extends ListRecords
     protected function getHeaderActions(): array
     {
         return [
+            ImportDepartmentsAction::make(),
             CreateAction::make(),
         ];
     }
