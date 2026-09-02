@@ -1,11 +1,10 @@
 <?php
 
 use App\Http\Controllers\DocumentDownloadController;
+use Filament\Facades\Filament;
 use Illuminate\Support\Facades\Route;
 
-Route::get('/', function () {
-    return view('welcome');
-});
+Route::get('/', fn () => redirect(Filament::getLoginUrl()));
 
 // Policy-gated secure document download (R8, R13).
 Route::get('/documents/{version}/download', DocumentDownloadController::class)
