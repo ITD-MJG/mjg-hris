@@ -13,32 +13,37 @@ class DepartmentPositionService
      */
     public function resolveDepartment(?string $name): ?Department
     {
-        return $this->resolve(Department::class, $name);
-    }
-
-    /**
-     * Resolve a position by name (case-insensitive), creating it if it does
-     * not already exist. Returns null when the name is blank.
-     */
-    public function resolvePosition(?string $name): ?Position
-    {
-        return $this->resolve(Position::class, $name);
-    }
-
-    /**
-     * Generic case-insensitive resolve-or-create by name.
-     */
-    protected function resolve(string $model, ?string $name)
-    {
         $name = trim((string) $name);
 
         if ($name === '') {
             return null;
         }
 
-        return $model::query()
+        return Department::query()
             ->whereRaw('lower(name) = ?', [mb_strtolower($name)])
             ->first()
-            ?? $model::create(['name' => $name]);
+            ?? Department::create(['name' => $name]);
+    }
+
+    /**
+     * Resolve a position by name (case-insensitive) within a department,
+     * creating it if it does not already exist. Returns null when the name
+     * or department is blank.
+     */
+    public function resolvePosition(?string $name, Department|int|null $department = null): ?Position
+    {
+        $name = trim((string) $name);
+
+        if ($name === '' || ! $department) {
+            return null;
+        }
+
+        $departmentId = $department instanceof Department ? $department->id : $department;
+
+        return Position::query()
+            ->where('department_id', $departmentId)
+            ->whereRaw('lower(name) = ?', [mb_strtolower($name)])
+            ->first()
+            ?? Position::create(['name' => $name, 'department_id' => $departmentId]);
     }
 }

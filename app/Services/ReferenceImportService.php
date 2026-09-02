@@ -4,15 +4,19 @@ namespace App\Services;
 
 use App\Imports\DepartmentsImport;
 use App\Imports\PositionsImport;
+use App\Models\Department;
+use App\Models\Position;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Maatwebsite\Excel\Facades\Excel;
 
 /**
- * Two-phase import for reference data that is keyed by a single unique
- * `name` column (Departments and Positions). A raw sheet is parsed into
- * normalized rows, duplicates are excluded, and valid rows are committed
- * atomically (R15, R16).
+ * Two-phase import for name-keyed reference data (Departments and Positions).
+ *
+ * Departments are imported by `name` alone. Positions additionally require a
+ * `department` column (the department they belong to) and are unique only
+ * within that department, so the same position name may exist across
+ * different departments.
  */
 class ReferenceImportService
 {
@@ -37,24 +41,44 @@ class ReferenceImportService
 
         // The file must declare a name column.
         if (! in_array('name', $header, true)) {
-            return ['rows' => collect(), 'duplicates' => 0, 'errors' => ['The file is missing a required name column.']];
+            return ['rows' => collect(), 'duplicates' => 0, 'errors' => ['The file is missing a required name (name) column.']];
+        }
+
+        // Positions must also declare a department column.
+        if ($entityType === 'Position' && ! in_array('department', $header, true)) {
+            return ['rows' => collect(), 'duplicates' => 0, 'errors' => ['The file is missing a required department column.']];
         }
 
         $nameIndex = array_search('name', $header, true);
+        $deptIndex = $entityType === 'Position' ? array_search('department', $header, true) : null;
 
         $dataRows = collect(array_slice($sheet, 1))
             ->filter(fn ($row) => filled($row[$nameIndex] ?? null))
             ->values();
 
-        // Normalize names and flag duplicates against existing records.
-        $existing = $modelClass::query()
-            ->pluck('name')
-            ->map(fn ($name) => strtolower(trim((string) $name)))
-            ->flip();
+        // For positions, group by department so name uniqueness is scoped.
+        $existingNames = $modelClass::query()
+            ->when(
+                $entityType === 'Position',
+                fn ($q) => $q->selectRaw('lower(name) as name, department_id'),
+            );
+
+        if ($entityType === 'Position') {
+            $existing = $existingNames
+                ->get()
+                ->map(fn ($p) => $p->department_id.'|'.strtolower(trim((string) $p->name)))
+                ->flip();
+        } else {
+            $existing = $modelClass::query()
+                ->pluck('name')
+                ->map(fn ($name) => strtolower(trim((string) $name)))
+                ->flip();
+        }
 
         $seen = [];
         $duplicates = 0;
         $rows = collect();
+        $errors = collect();
 
         foreach ($dataRows as $row) {
             $name = trim((string) ($row[$nameIndex] ?? ''));
@@ -62,7 +86,31 @@ class ReferenceImportService
                 continue;
             }
 
-            $key = strtolower($name);
+            $data = ['name' => $name];
+
+            if ($entityType === 'Position') {
+                $departmentName = trim((string) ($row[$deptIndex] ?? ''));
+
+                if ($departmentName === '') {
+                    $errors->push("Row '{$name}' is missing a department.");
+
+                    continue;
+                }
+
+                $department = app(DepartmentPositionService::class)->resolveDepartment($departmentName);
+
+                if (! $department) {
+                    $errors->push("Row '{$name}' could not resolve its department.");
+
+                    continue;
+                }
+
+                $data['department_id'] = $department->id;
+                $key = $department->id.'|'.strtolower($name);
+            } else {
+                $key = strtolower($name);
+            }
+
             if (isset($seen[$key]) || $existing->has($key)) {
                 $duplicates++;
 
@@ -70,13 +118,13 @@ class ReferenceImportService
             }
 
             $seen[$key] = true;
-            $rows->push(['name' => $name]);
+            $rows->push($data);
         }
 
         return [
             'rows' => $rows,
             'duplicates' => $duplicates,
-            'errors' => [],
+            'errors' => $errors->values()->all(),
         ];
     }
 

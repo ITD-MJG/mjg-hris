@@ -97,12 +97,14 @@ class ImportEmployeesAction extends Action
                 try {
                     DB::transaction(function () use (&$created, &$credentials, $rows, $employeeRole, $audit, $deptPos) {
                         foreach ($rows as $row) {
+                            $department = $deptPos->resolveDepartment($row['department']);
+
                             $employee = Employee::create([
                                 'full_name' => $row['full_name'],
                                 'email' => $row['email'],
                                 'phone' => $row['phone'],
-                                'department_id' => $deptPos->resolveDepartment($row['department'])?->id,
-                                'position_id' => $deptPos->resolvePosition($row['position'])?->id,
+                                'department_id' => $department?->id,
+                                'position_id' => $deptPos->resolvePosition($row['position'], $department)?->id,
                                 'hire_date' => $row['hire_date'],
                                 'employment_status' => $row['employment_status'] ?? Employee::STATUS_ACTIVE,
                             ]);

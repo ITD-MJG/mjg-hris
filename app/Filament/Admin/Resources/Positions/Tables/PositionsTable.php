@@ -6,6 +6,7 @@ use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 
 class PositionsTable
@@ -18,10 +19,21 @@ class PositionsTable
                     ->label('Position')
                     ->searchable()
                     ->sortable(),
+                TextColumn::make('department.name')
+                    ->label('Department')
+                    ->searchable()
+                    ->sortable(),
                 TextColumn::make('employees_count')
                     ->label('Employees')
                     ->counts('employees')
                     ->sortable(),
+            ])
+            ->filters([
+                SelectFilter::make('department_id')
+                    ->label('Department')
+                    ->relationship('department', 'name')
+                    ->searchable()
+                    ->preload(),
             ])
             ->defaultSort('name')
             ->recordActions([

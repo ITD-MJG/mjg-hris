@@ -3,11 +3,13 @@
 namespace App\Filament\Admin\Resources\Employees\Schemas;
 
 use App\Models\Employee;
+use App\Models\Position;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
+use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
 
 class EmployeeForm
@@ -34,6 +36,7 @@ class EmployeeForm
                     ->label('Department')
                     ->searchable()
                     ->preload()
+                    ->live()
                     ->createOptionForm([
                         TextInput::make('name')
                             ->label('Department name')
@@ -42,7 +45,15 @@ class EmployeeForm
                     ])
                     ->placeholder('No department'),
                 Select::make('position_id')
-                    ->relationship('position', 'name')
+                    ->relationship('position', 'name', modifyQueryUsing: function ($query, Get $get) {
+                        $departmentId = $get('department_id');
+
+                        if ($departmentId) {
+                            $query->where('department_id', $departmentId);
+                        } else {
+                            $query->whereRaw('1 = 0');
+                        }
+                    })
                     ->label('Position')
                     ->searchable()
                     ->preload()
@@ -52,6 +63,14 @@ class EmployeeForm
                             ->required()
                             ->unique(),
                     ])
+                    ->createOptionUsing(function (array $data, Get $get) {
+                        $departmentId = $get('department_id');
+
+                        return Position::create([
+                            'name' => $data['name'],
+                            'department_id' => $departmentId,
+                        ])->getKey();
+                    })
                     ->placeholder('No position'),
                 Select::make('manager_id')
                     ->relationship('manager', 'full_name', modifyQueryUsing: fn ($query) => $query->active())
