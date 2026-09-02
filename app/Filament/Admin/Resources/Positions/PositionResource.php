@@ -23,6 +23,8 @@ class PositionResource extends Resource
 
     protected static string|UnitEnum|null $navigationGroup = 'Organization';
 
+    protected static ?string $navigationParentItem = 'Employees';
+
     protected static ?string $navigationLabel = 'Positions';
 
     protected static ?string $pluralModelLabel = 'Positions';

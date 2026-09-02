@@ -23,6 +23,8 @@ class DepartmentResource extends Resource
 
     protected static string|UnitEnum|null $navigationGroup = 'Organization';
 
+    protected static ?string $navigationParentItem = 'Employees';
+
     protected static ?string $navigationLabel = 'Departments';
 
     protected static ?string $pluralModelLabel = 'Departments';
