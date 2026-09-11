@@ -19,7 +19,7 @@ class DocumentForm
                     ->relationship('employee', 'full_name')
                     ->searchable()
                     ->preload()
-                    ->required(),
+                    ->helperText('Leave empty for a document not yet attached to an employee, such as a PKWT for a candidate who has not been onboarded.'),
                 TextInput::make('title')
                     ->required(),
                 Select::make('type')
