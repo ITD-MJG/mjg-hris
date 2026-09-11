@@ -19,7 +19,8 @@ class DocumentsTable
                 TextColumn::make('employee.full_name')
                     ->label('Employee')
                     ->searchable()
-                    ->sortable(),
+                    ->sortable()
+                    ->placeholder('Unassigned'),
                 TextColumn::make('title')
                     ->searchable()
                     ->sortable(),
