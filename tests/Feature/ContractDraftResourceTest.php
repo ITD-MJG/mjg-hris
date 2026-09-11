@@ -37,6 +37,8 @@ function contractRoleUser(string $role): User
  */
 function contractFormData(array $overrides = []): array
 {
+    Department::firstOrCreate(['name' => 'Marketing Public Health']);
+
     return array_merge([
         'nomor' => '021/PKWT/MJG/IX/2026',
         'work_pattern' => ContractDraft::WORK_PATTERN_6_DAY,
@@ -77,6 +79,28 @@ it('creates a contract draft for a candidate who is not an employee', function (
         'status' => ContractDraft::STATUS_DRAFT,
         'employee_id' => null,
     ]);
+});
+
+it('offers the departments from the directory in a select', function () {
+    $this->actingAs(contractRoleUser('hr_manager'));
+
+    Department::factory()->create(['name' => 'Finance']);
+    Department::factory()->create(['name' => 'Quality Assurance']);
+
+    Livewire::test(CreateContractDraft::class)
+        ->assertFormFieldExists('department_name', function ($formField) {
+            return $formField instanceof Select
+                && array_keys($formField->getOptions()) === ['Finance', 'Quality Assurance', 'Unassigned'];
+        });
+});
+
+it('rejects a department that is not in the directory', function () {
+    $this->actingAs(contractRoleUser('hr_manager'));
+
+    Livewire::test(CreateContractDraft::class)
+        ->fillForm(contractFormData(['department_name' => 'Nonexistent Department']))
+        ->call('create')
+        ->assertHasFormErrors(['department_name' => 'in']);
 });
 
 it('rejects a duplicate contract number', function () {

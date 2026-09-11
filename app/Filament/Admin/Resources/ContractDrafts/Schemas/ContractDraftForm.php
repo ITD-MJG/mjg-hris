@@ -3,6 +3,7 @@
 namespace App\Filament\Admin\Resources\ContractDrafts\Schemas;
 
 use App\Models\ContractDraft;
+use App\Models\Department;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
@@ -75,8 +76,14 @@ class ContractDraftForm
                         TextInput::make('position_name')
                             ->label('Jabatan (position)')
                             ->required(),
-                        TextInput::make('department_name')
+                        Select::make('department_name')
                             ->label('Departemen (department)')
+                            ->options(fn (): array => Department::query()
+                                ->orderBy('name')
+                                ->pluck('name', 'name')
+                                ->all())
+                            ->in(fn (): array => Department::query()->pluck('name')->all())
+                            ->searchable()
                             ->required(),
                     ])
                     ->columns(2),
