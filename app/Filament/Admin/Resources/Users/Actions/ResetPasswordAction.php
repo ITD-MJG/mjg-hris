@@ -8,11 +8,6 @@ use Filament\Notifications\Notification;
 
 class ResetPasswordAction extends Action
 {
-    /**
-     * The password every reset restores the account to.
-     */
-    public const DEFAULT_PASSWORD = 'Hris2026!';
-
     public static function getDefaultName(): ?string
     {
         return 'resetPassword';
@@ -31,13 +26,13 @@ class ResetPasswordAction extends Action
             ->modalSubmitActionLabel('Reset password')
             ->action(function (User $record): void {
                 // The model's `hashed` cast takes care of hashing the plain value.
-                $record->update(['password' => self::DEFAULT_PASSWORD]);
+                $record->update(['password' => User::DEFAULT_PASSWORD]);
 
                 Notification::make()
                     ->success()
                     ->icon('heroicon-o-key')
                     ->title('Password reset')
-                    ->body("The password for {$record->name} ({$record->email}) has been reset to ".self::DEFAULT_PASSWORD.'.')
+                    ->body("The password for {$record->name} ({$record->email}) has been reset to ".User::DEFAULT_PASSWORD.'.')
                     ->send();
             });
     }

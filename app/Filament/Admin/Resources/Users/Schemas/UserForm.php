@@ -20,12 +20,6 @@ class UserForm
                     ->email()
                     ->required()
                     ->unique(ignoreRecord: true),
-                TextInput::make('password')
-                    ->password()
-                    ->revealable()
-                    ->dehydrated(fn ($state) => filled($state))
-                    ->required(fn (string $operation) => $operation === 'create')
-                    ->helperText('Leave blank to keep the existing password on edit.'),
                 Select::make('roles')
                     ->relationship('roles', 'name')
                     ->options(Role::pluck('name', 'id'))

@@ -1,6 +1,5 @@
 <?php
 
-use App\Filament\Admin\Resources\Users\Actions\ResetPasswordAction;
 use App\Filament\Admin\Resources\Users\Pages\ListUsers;
 use App\Models\User;
 use Filament\Actions\Testing\TestAction;
@@ -30,7 +29,7 @@ it('resets the account password to the HRIS default', function () {
     Livewire::test(ListUsers::class)
         ->callAction(TestAction::make('resetPassword')->table($target));
 
-    expect(Hash::check(ResetPasswordAction::DEFAULT_PASSWORD, $target->fresh()->password))->toBeTrue()
+    expect(Hash::check(User::DEFAULT_PASSWORD, $target->fresh()->password))->toBeTrue()
         ->and(Hash::check('an-old-password', $target->fresh()->password))->toBeFalse();
 });
 

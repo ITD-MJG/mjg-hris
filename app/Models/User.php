@@ -21,6 +21,12 @@ class User extends Authenticatable implements FilamentUser
     use HasFactory, HasRoles, Notifiable;
 
     /**
+     * The password every newly provisioned or reset account starts with.
+     * Users are expected to change it after their first sign-in.
+     */
+    public const DEFAULT_PASSWORD = 'Hris2026!';
+
+    /**
      * Whether this user may access a given Filament panel.
      * Admin panel: only admin / hr_manager roles (R9, R22).
      * Employee panel: any logged-in user (employees + admin/HR can view).
