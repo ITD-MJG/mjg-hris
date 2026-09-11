@@ -27,14 +27,6 @@ class UserResource extends Resource
 
     protected static ?string $pluralModelLabel = 'User Accounts';
 
-    /**
-     * Account management is admin-only (R21, R22).
-     */
-    public static function canAccess(): bool
-    {
-        return auth()->user()?->hasRole('admin') ?? false;
-    }
-
     public static function form(Schema $schema): Schema
     {
         return UserForm::configure($schema);
