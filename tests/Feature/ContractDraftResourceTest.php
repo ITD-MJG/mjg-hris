@@ -7,6 +7,8 @@ use App\Models\ContractDraft;
 use App\Models\Department;
 use App\Models\Position;
 use App\Models\User;
+use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\Select;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 use Spatie\Permission\Models\Role;
@@ -86,6 +88,24 @@ it('rejects a duplicate contract number', function () {
         ->fillForm(contractFormData(['nomor' => '017/PKWT/MJG/IX/2026']))
         ->call('create')
         ->assertHasFormErrors(['nomor' => 'unique']);
+});
+
+it('uses native inputs for the date and gender fields', function () {
+    $this->actingAs(contractRoleUser('hr_manager'));
+
+    $component = Livewire::test(CreateContractDraft::class);
+
+    foreach (['birth_date', 'start_date', 'end_date'] as $field) {
+        $component->assertFormFieldExists($field, function ($formField) {
+            return $formField instanceof DatePicker
+                && $formField->isNative();
+        });
+    }
+
+    $component->assertFormFieldExists('gender', function ($formField) {
+        return $formField instanceof Select
+            && $formField->isNative();
+    });
 });
 
 it('derives the end date from the start date and duration', function () {

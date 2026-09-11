@@ -20,6 +20,7 @@ class ContractDraftForm
         return $schema
             ->components([
                 Section::make('Contract')
+                    ->columnSpanFull()
                     ->schema([
                         TextInput::make('nomor')
                             ->label('Contract number')
@@ -39,6 +40,7 @@ class ContractDraftForm
 
                 Section::make('Candidate')
                     ->description('The person the contract is for. They do not need to exist in the employee directory yet.')
+                    ->columnSpanFull()
                     ->schema([
                         TextInput::make('full_name')
                             ->label('Full name')
@@ -50,11 +52,12 @@ class ContractDraftForm
                         DatePicker::make('birth_date')
                             ->label('Date of birth')
                             ->required()
-                            ->native(false)
+                            ->native()
                             ->displayFormat('d F Y'),
-                        TextInput::make('gender')
+                        Select::make('gender')
                             ->required()
-                            ->datalist(['Laki-laki', 'Perempuan']),
+                            ->options(['Laki-laki' => 'Laki-laki', 'Perempuan' => 'Perempuan'])
+                            ->native(),
                         TextInput::make('ktp_number')
                             ->label('NIK (KTP)')
                             ->required()
@@ -91,14 +94,14 @@ class ContractDraftForm
                         DatePicker::make('start_date')
                             ->label('Start date')
                             ->required()
-                            ->native(false)
+                            ->native()
                             ->displayFormat('d F Y')
                             ->live()
                             ->afterStateUpdated(fn (Set $set, Get $get, ?string $state) => self::syncEndDate($set, $get, $state)),
                         DatePicker::make('end_date')
                             ->label('End date')
                             ->required()
-                            ->native(false)
+                            ->native()
                             ->displayFormat('d F Y')
                             ->helperText('Derived as start date + duration − 1 day. Adjust if the contract says otherwise.'),
                     ])
